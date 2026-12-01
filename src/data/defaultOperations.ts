@@ -1,4 +1,5 @@
 import type { OpsWorkspaceState } from '../types/app';
+import { assetUrl } from '../utils/assetUrl';
 
 export const PRODUCT_FAMILY_VISUALS: Record<
   'optimax' | 'modulflow' | 'stepflow' | 'lateral_nozzle' | 'bi_material',
@@ -6,27 +7,27 @@ export const PRODUCT_FAMILY_VISUALS: Record<
 > = {
   optimax: {
     label: 'OPTIMAX',
-    image: '/assets/runipsys/optimax.png',
+    image: assetUrl('/assets/runipsys/optimax.png'),
     badgeColor: '#0284C7',
   },
   modulflow: {
     label: 'MODULFLOW',
-    image: '/assets/runipsys/modulflow.png',
+    image: assetUrl('/assets/runipsys/modulflow.png'),
     badgeColor: '#0F766E',
   },
   stepflow: {
     label: 'STEPFLOW',
-    image: '/assets/runipsys/stepflow.png',
+    image: assetUrl('/assets/runipsys/stepflow.png'),
     badgeColor: '#4338CA',
   },
   lateral_nozzle: {
     label: 'LATERAL NOZZLE',
-    image: '/assets/runipsys/lateral_nozzle.png',
+    image: assetUrl('/assets/runipsys/lateral_nozzle.png'),
     badgeColor: '#D97706',
   },
   bi_material: {
     label: 'BI-MATERIAL',
-    image: '/assets/runipsys/bi_material.png',
+    image: assetUrl('/assets/runipsys/bi_material.png'),
     badgeColor: '#7C3AED',
   },
 };

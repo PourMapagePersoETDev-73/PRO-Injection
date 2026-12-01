@@ -5,6 +5,7 @@ import runipsysOptimaxImg from '../assets/images/runipsys_optimax_realiste_17958
 import runipsysRunflowImg from '../assets/images/runipsys_runflow_realiste_1795810816865.jpg';
 import runipsysStepflowImg from '../assets/images/runipsys_stepflow_realiste_1795809539909.jpg';
 import type { EnergyKey, NozzleClass, NozzleLetter, RegulationKey, ViscosityLevel } from '../types/app';
+import { assetUrl } from '../utils/assetUrl';
 
 export const EASYTIP_MATERIALS = [
   'PP',
@@ -450,7 +451,7 @@ export const PRODUCT_FAMILIES: ProductFamilySpec[] = [
     supportedNozzles: ['A', 'B', 'C', 'D'],
     gateStyle: 'Pointeau obturé ou buse ouverte Plug & Play',
     maxPressureBar: 160,
-    imageUrl: '/assets/runipsys/optimax.png',
+    imageUrl: assetUrl('/assets/runipsys/optimax.png'),
     realisticImageUrl: runipsysOptimaxImg,
     plateSummary: 'Plaques 125 mm · Bloc 52 mm',
     plateVariants: [
@@ -518,7 +519,7 @@ export const PRODUCT_FAMILIES: ProductFamilySpec[] = [
     supportedNozzles: ['B', 'C', 'D'],
     gateStyle: 'Architecture compacte multi-empreintes',
     maxPressureBar: 160,
-    imageUrl: '/assets/runipsys/modulflow.png',
+    imageUrl: assetUrl('/assets/runipsys/modulflow.png'),
     realisticImageUrl: runipsysModulflowImg,
     plateSummary: 'Plaques 105–150 mm · Bloc 34/52 mm',
     plateVariants: [
@@ -620,7 +621,7 @@ export const PRODUCT_FAMILIES: ProductFamilySpec[] = [
     supportedNozzles: ['A', 'B', 'C', 'D'],
     gateStyle: 'Valve (RHC40) & Open Gate monolithique Plug & Play',
     maxPressureBar: 60,
-    imageUrl: '/assets/runipsys/runflow.png',
+    imageUrl: assetUrl('/assets/runipsys/runflow.png'),
     realisticImageUrl: runipsysRunflowImg,
     plateSummary: 'Monolithique RF08–RF22 · 125–195 mm',
     plateVariants: [
@@ -698,7 +699,7 @@ export const PRODUCT_FAMILIES: ProductFamilySpec[] = [
     supportedNozzles: ['A', 'B', 'C'],
     gateStyle: 'Automatic Transfer Nozzle & Valve Gate',
     maxPressureBar: 160,
-    imageUrl: '/assets/runipsys/stepflow.png',
+    imageUrl: assetUrl('/assets/runipsys/stepflow.png'),
     realisticImageUrl: runipsysStepflowImg,
     plateSummary: 'Étage 132–300 mm · Transfert Ø47/57',
     plateVariants: [
@@ -780,7 +781,7 @@ export const PRODUCT_FAMILIES: ProductFamilySpec[] = [
     supportedNozzles: ['C', 'D'],
     gateStyle: 'Injection latérale radiale / angulaire',
     maxPressureBar: 80,
-    imageUrl: '/assets/runipsys/lateral_nozzle.png',
+    imageUrl: assetUrl('/assets/runipsys/lateral_nozzle.png'),
     realisticImageUrl: runipsysLateralImg,
     plateSummary: 'Angles 45°/60°/90° · Plaques 125/140 mm',
     plateVariants: [
@@ -838,7 +839,7 @@ export const PRODUCT_FAMILIES: ProductFamilySpec[] = [
     supportedNozzles: ['A', 'B', 'C', 'D'],
     gateStyle: 'Double circuit indépendant / Séquentiel',
     maxPressureBar: 160,
-    imageUrl: '/assets/runipsys/bi_material.png',
+    imageUrl: assetUrl('/assets/runipsys/bi_material.png'),
     realisticImageUrl: runipsysBimaterialImg,
     plateSummary: 'Double circuit · Plaques 105–150 mm',
     plateVariants: [

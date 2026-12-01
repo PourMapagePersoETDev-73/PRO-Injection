@@ -1,4 +1,5 @@
 import { Plus } from 'lucide-react';
+import { assetUrl } from '../utils/assetUrl';
 import type { BuiltinRouteId } from '../types/app';
 
 interface TopNavProps {
@@ -29,7 +30,7 @@ export function TopNav({ activeRoute, onNavigate, onOpenAddApp }: TopNavProps) {
         >
           <span className="bg-white rounded-md px-2.5 py-1 shadow-xs flex items-center">
             <img
-              src="/assets/runipsys/logo_runipsys.png"
+              src={assetUrl('/assets/runipsys/logo_runipsys.png')}
               alt="RUNIPSYS Hot runner systems"
               referrerPolicy="no-referrer"
               className="h-6 w-auto object-contain"

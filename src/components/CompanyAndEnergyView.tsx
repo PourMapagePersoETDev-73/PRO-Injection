@@ -12,6 +12,7 @@ import {
   Wrench,
   Zap,
 } from 'lucide-react';
+import { assetUrl } from '../utils/assetUrl';
 
 export type CompanyTabId = 'energy' | 'group' | 'machines' | 'g4';
 
@@ -36,7 +37,7 @@ const MACHINE_CELLS: MachineCell[] = [
     name: 'SUPER NTJ',
     role: 'Tournage Buses Classe 1',
     specialty: 'Usinage bi-broche / bi-tourelle des corps de buses séries A, B et C.',
-    image: '/assets/runipsys/company/machine_super_ntj.jpg',
+    image: assetUrl('/assets/runipsys/company/machine_super_ntj.jpg'),
     highlights: ['Concentricité canaux matière', 'Filetages & portées étanches', 'Séries Classe 1'],
   },
   {
@@ -44,7 +45,7 @@ const MACHINE_CELLS: MachineCell[] = [
     name: 'WT-150',
     role: 'Tournage Axes & Mécanismes',
     specialty: 'Production automatisée des axes de leviers, pistons et mécanismes Optimax.',
-    image: '/assets/runipsys/company/machine_wt150.jpg',
+    image: assetUrl('/assets/runipsys/company/machine_wt150.jpg'),
     highlights: ['Axes haute répétabilité', 'Ravitailleur barres', 'Contrôle dimensionnel série'],
   },
   {
@@ -52,7 +53,7 @@ const MACHINE_CELLS: MachineCell[] = [
     name: 'NTJ-100',
     role: 'Bagues Thermiques & Buses Cl.2',
     specialty: 'Usinage haute finesse des bagues thermiques et buses compactes Classe 2.',
-    image: '/assets/runipsys/company/machine_ntj100.jpg',
+    image: assetUrl('/assets/runipsys/company/machine_ntj100.jpg'),
     highlights: ['Tolérances serrage réduit', 'Buses Modulflow Cl.2', 'Composants micro-entraxes'],
   },
   {
@@ -60,7 +61,7 @@ const MACHINE_CELLS: MachineCell[] = [
     name: 'Hyundai WIA E200MA',
     role: 'Tournage-Fraisage Pièces Spécifiques',
     specialty: 'Réalisation de pièces spéciales, douilles indexées et raccords sur-mesure.',
-    image: '/assets/runipsys/company/machine_wia200.jpg',
+    image: assetUrl('/assets/runipsys/company/machine_wia200.jpg'),
     highlights: ['Axe C & outils tournants', 'Pièces prototypes & spéciales', 'Indexation mécanique'],
   },
   {
@@ -68,7 +69,7 @@ const MACHINE_CELLS: MachineCell[] = [
     name: 'Zone Haute Précision (Schaublin / S&T)',
     role: 'Rectification Cylindrique',
     specialty: 'Rectification micrométrique des pointeaux, chemises et portées d’étanchéité.',
-    image: '/assets/runipsys/company/machine_schaublin_st.jpg',
+    image: assetUrl('/assets/runipsys/company/machine_schaublin_st.jpg'),
     highlights: ['Jeux fonctionnels µm', 'État de surface miroir Ra', 'Aciers traités & carbure'],
   },
   {
@@ -76,7 +77,7 @@ const MACHINE_CELLS: MachineCell[] = [
     name: 'Eumach DVM-3021',
     role: 'Fraisage Distributeurs (Manifolds)',
     specialty: 'Usinage grande capacité des blocs distributeurs, logements et plaques moule.',
-    image: '/assets/runipsys/company/machine_dvm3021.jpg',
+    image: assetUrl('/assets/runipsys/company/machine_dvm3021.jpg'),
     highlights: ['Blocs grands formats auto', 'Perçages profonds équilibrés', 'Usinage 3D poches chauffe'],
   },
 ];
@@ -236,7 +237,7 @@ export function CompanyAndEnergyView({
         <div className="flex items-start sm:items-center gap-4">
           <div className="bg-white rounded-lg px-3 py-1.5 shrink-0 hidden sm:block">
             <img
-              src="/assets/runipsys/logo_runipsys.png"
+              src={assetUrl('/assets/runipsys/logo_runipsys.png')}
               alt="RUNIPSYS"
               referrerPolicy="no-referrer"
               className="h-8 w-auto object-contain"
@@ -619,7 +620,7 @@ export function CompanyAndEnergyView({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
             <div className="lg:col-span-5 bg-white border border-slate-300 rounded-xl overflow-hidden shadow-xs flex flex-col">
               <img
-                src="/assets/runipsys/company/mery_hq.jpg"
+                src={assetUrl('/assets/runipsys/company/mery_hq.jpg')}
                 alt="Siège social RUNIPSYS à Méry (Savoie, France)"
                 referrerPolicy="no-referrer"
                 className="w-full h-56 object-cover border-b border-slate-200"

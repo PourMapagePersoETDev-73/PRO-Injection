@@ -23,6 +23,7 @@ import type {
   SavedDilatationRecord,
   SavedProductStudy,
 } from '../types/app';
+import { assetUrl } from '../utils/assetUrl';
 import { AppIcon } from './AppIcon';
 import type { CompanyTabId } from './CompanyAndEnergyView';
 import { GammeDetailModal } from './GammeDetailModal';
@@ -76,8 +77,8 @@ const APP_CARD_ILLUSTRATIONS: Record<string, { src: string; fit: 'cover' | 'cont
     fit: 'cover',
   },
   operations: { src: logisticsFlowImg, fit: 'cover' },
-  company: { src: '/assets/runipsys/company/mery_hq.jpg', fit: 'cover' },
-  'industry-40': { src: '/assets/runipsys/company/machine_super_ntj.jpg', fit: 'cover' },
+  company: { src: assetUrl('/assets/runipsys/company/mery_hq.jpg'), fit: 'cover' },
+  'industry-40': { src: assetUrl('/assets/runipsys/company/machine_super_ntj.jpg'), fit: 'cover' },
   planner: {
     src: PRODUCT_FAMILIES[2].realisticImageUrl,
     fit: 'cover',
@@ -244,7 +245,7 @@ export function LauncherView({
 
             <div className="absolute top-3 right-3 bg-white/95 rounded-lg px-2.5 py-1 border border-slate-300 shadow-xs">
               <img
-                src="/assets/runipsys/logo_runipsys.png"
+                src={assetUrl('/assets/runipsys/logo_runipsys.png')}
                 alt="RUNIPSYS Hot runner systems"
                 referrerPolicy="no-referrer"
                 className="h-6 w-auto object-contain"

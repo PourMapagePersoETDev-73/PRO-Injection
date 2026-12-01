@@ -7,6 +7,7 @@ import {
   RUNFLOW_TIP_TECHS,
   type ProductFamilySpec,
 } from '../data/interactiveProductData';
+import { assetUrl } from '../utils/assetUrl';
 
 interface GammeDetailModalProps {
   family: ProductFamilySpec | null;
@@ -83,7 +84,7 @@ export function GammeDetailModal({
 
           <div className="flex items-center gap-3 shrink-0">
             <img
-              src="/assets/runipsys/logo_runipsys.png"
+              src={assetUrl('/assets/runipsys/logo_runipsys.png')}
               alt="RUNIPSYS"
               referrerPolicy="no-referrer"
               className="hidden sm:block h-7 w-auto object-contain bg-white rounded-md px-2 py-0.5"
