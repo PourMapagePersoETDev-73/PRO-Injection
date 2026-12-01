@@ -453,7 +453,7 @@ export const PRODUCT_FAMILIES: ProductFamilySpec[] = [
     maxPressureBar: 160,
     imageUrl: assetUrl('/assets/runipsys/optimax.png'),
     realisticImageUrl: runipsysOptimaxImg,
-    plateSummary: 'Plaques 125 mm · Bloc 52 mm',
+    plateSummary: 'Plaques 125 mm · Distributeur 52 mm',
     plateVariants: [
       {
         id: 'opt-pnp-hp',
@@ -521,7 +521,7 @@ export const PRODUCT_FAMILIES: ProductFamilySpec[] = [
     maxPressureBar: 160,
     imageUrl: assetUrl('/assets/runipsys/modulflow.png'),
     realisticImageUrl: runipsysModulflowImg,
-    plateSummary: 'Plaques 105–150 mm · Bloc 34/52 mm',
+    plateSummary: 'Plaques 105–150 mm · Distributeur 34/52 mm',
     plateVariants: [
       {
         id: 'mf-c1-hp',

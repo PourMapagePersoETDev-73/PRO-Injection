@@ -20,6 +20,11 @@ import { TubeBendingView } from './components/calculators/TubeBendingView';
 import { SafetyStockView } from './components/calculators/SafetyStockView';
 import { TopNav } from './components/TopNav';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
+import {
+  checkAndApplyAppUpdate,
+  getNeedRefresh,
+  subscribeNeedRefresh,
+} from './utils/appUpdate';
 import { DEFAULT_INDUSTRY40_STATE } from './data/defaultIndustry40';
 import { DEFAULT_OPERATIONS_STATE } from './data/defaultOperations';
 import {
@@ -155,6 +160,12 @@ export default function App() {
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [editingApp, setEditingApp] = useState<LauncherAppItem | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
+  const [hasUpdateReady, setHasUpdateReady] = useState(() => getNeedRefresh());
+
+  useEffect(() => {
+    return subscribeNeedRefresh((ready) => setHasUpdateReady(ready));
+  }, []);
 
   const navigateTo = (
     route: BuiltinRouteId,
@@ -242,6 +253,17 @@ export default function App() {
   const showToast = (msg: string) => {
     setToastMsg(msg);
     window.setTimeout(() => setToastMsg(null), 3500);
+  };
+
+  const handleCheckUpdate = async () => {
+    if (isCheckingUpdate) return;
+    setIsCheckingUpdate(true);
+    try {
+      const res = await checkAndApplyAppUpdate();
+      showToast(res.message);
+    } finally {
+      setIsCheckingUpdate(false);
+    }
   };
 
   const handleLaunchApp = (app: LauncherAppItem) => {
@@ -387,6 +409,9 @@ export default function App() {
             setEditingApp(null);
             setAddModalOpen(true);
           }}
+          onCheckUpdate={handleCheckUpdate}
+          isCheckingUpdate={isCheckingUpdate}
+          hasUpdateReady={hasUpdateReady}
         />
       ) : (
         <div className="bg-white border-b border-slate-200 px-4 sm:px-6 h-11 flex items-center justify-between text-xs">

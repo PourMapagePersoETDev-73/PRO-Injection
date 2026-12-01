@@ -8,9 +8,19 @@ import {VitePWA} from 'vite-plugin-pwa';
 export default defineConfig(() => {
   const rawBase = process.env.VITE_BASE_PATH || '/';
   const base = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
+  const buildDateFr = new Intl.DateTimeFormat('fr-FR', {
+    timeZone: 'Europe/Paris',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(new Date());
 
   return {
     base,
+    define: {
+      __APP_VERSION__: JSON.stringify('V1.1'),
+      __APP_BUILD_DATE__: JSON.stringify(buildDateFr),
+    },
     plugins: [
       react(),
       tailwindcss(),
