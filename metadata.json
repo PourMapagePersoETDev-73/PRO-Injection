@@ -1,0 +1,6 @@
+{
+  "name": "RUNIPSYS Apps",
+  "description": "Lanceur d'outils d'ingénierie plasturgie RUNIPSYS : Interactive Product, Dilatation Thermique, Modélisateur 3D et Planificateur.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
