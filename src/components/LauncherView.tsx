@@ -79,6 +79,7 @@ const APP_CARD_ILLUSTRATIONS: Record<string, { src: string; fit: 'cover' | 'cont
     fit: 'cover',
   },
   operations: { src: logisticsFlowImg, fit: 'cover' },
+  'my-scope': { src: assetUrl('/assets/runipsys/company/mery_hq.jpg'), fit: 'cover' },
   company: { src: assetUrl('/assets/runipsys/company/mery_hq.jpg'), fit: 'cover' },
   'industry-40': { src: assetUrl('/assets/runipsys/company/machine_super_ntj.jpg'), fit: 'cover' },
   planner: {

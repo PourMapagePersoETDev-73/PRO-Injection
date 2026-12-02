@@ -142,6 +142,21 @@ export const DEFAULT_APPS: LauncherAppItem[] = [
     createdAt: '2026-01-10T09:12:00.000Z',
   },
   {
+    id: 'app-my-scope',
+    title: 'Mon Flux & Périmètre',
+    subtitle: 'Rôle transverse, CAO→ERP & bilan Indus. (A. Ottaviani)',
+    description:
+      'Cartographie interactive de mon périmètre dans le flux RUNIPSYS : pilotage Produit & Industrialisation, passerelle SolidWorks → Access → Cegid PMI, équipe 7 pers. FR/IT/PT et gains chiffrés (+54 k€).',
+    category: 'Gestion',
+    icon: 'compass',
+    accentColor: '#0284C7',
+    isBuiltin: true,
+    builtinRoute: 'my-scope',
+    pinned: true,
+    kind: 'builtin',
+    createdAt: '2026-01-10T09:13:00.000Z',
+  },
+  {
     id: 'app-company',
     title: 'Groupe RUNIPSYS, Atelier & Énergie',
     subtitle: 'Comparatif élec/hydraulique, usine Méry & parc CNC',

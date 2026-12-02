@@ -10,6 +10,7 @@ export type BuiltinRouteId =
   | 'modeler-3d'
   | 'planner'
   | 'operations'
+  | 'my-scope'
   | 'company'
   | 'industry-40'
   | 'custom-app';
@@ -26,7 +27,8 @@ export type AppIconName =
   | 'gauge'
   | 'cpu'
   | 'globe'
-  | 'activity';
+  | 'activity'
+  | 'compass';
 
 export interface CustomFormulaVariable {
   id: string;

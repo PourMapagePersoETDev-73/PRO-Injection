@@ -12,6 +12,7 @@ import { Industry40View } from './components/Industry40View';
 import { InteractiveProductView } from './components/InteractiveProductView';
 import { LauncherView } from './components/LauncherView';
 import { Modeler3DView } from './components/Modeler3DView';
+import { MyRolePerimeterView } from './components/MyRolePerimeterView';
 import { OperationsHubView } from './components/OperationsHubView';
 import { PlannerView } from './components/PlannerView';
 import { ThermoBarView } from './components/thermobar/ThermoBarView';
@@ -88,6 +89,7 @@ function parseUrlState(): {
     appParam === 'modeler-3d' ||
     appParam === 'planner' ||
     appParam === 'operations' ||
+    appParam === 'my-scope' ||
     appParam === 'company' ||
     appParam === 'industry-40'
   ) {
@@ -594,6 +596,12 @@ export default function App() {
               setOpsState(DEFAULT_OPERATIONS_STATE);
               showToast('Données Ordonnancement & Logistique réinitialisées.');
             }}
+          />
+        )}
+
+        {activeRoute === 'my-scope' && (
+          <MyRolePerimeterView
+            onNavigate={(route) => navigateTo(route, null, false)}
           />
         )}
 

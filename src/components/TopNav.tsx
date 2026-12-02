@@ -19,6 +19,7 @@ const NAV_ITEMS: { id: Exclude<BuiltinRouteId, 'custom-app'>; label: string }[] 
   { id: 'thermobar', label: 'ThermoBar' },
   { id: 'modeler-3d', label: '3D' },
   { id: 'operations', label: 'Ordo & Jumeau' },
+  { id: 'my-scope', label: 'Mon Rôle & Flux' },
   { id: 'company', label: 'Groupe & Énergie' },
 ];
 
@@ -33,7 +34,7 @@ export function TopNav({
   return (
     <header className="sticky top-0 z-30 bg-[#0B192C] text-white border-b border-slate-800 shadow-sm">
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3 lg:gap-6">
-        {/* Zone 1: Brand Wordmark + V1.1 + Date + MàJ */}
+        {/* Zone 1: Brand Wordmark + V1.2 + Date + MàJ */}
         <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
           <button
             type="button"

@@ -3,6 +3,7 @@ import {
   Box,
   Calculator,
   Calendar,
+  Compass,
   Cpu,
   Flame,
   Gauge,
@@ -39,6 +40,8 @@ export function AppIcon({ name, className = 'w-5 h-5' }: AppIconProps) {
       return <Globe className={className} strokeWidth={1.85} />;
     case 'activity':
       return <Activity className={className} strokeWidth={1.85} />;
+    case 'compass':
+      return <Compass className={className} strokeWidth={1.85} />;
     default:
       return <Layers className={className} strokeWidth={1.85} />;
   }
