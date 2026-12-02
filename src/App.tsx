@@ -17,6 +17,7 @@ import { PlannerView } from './components/PlannerView';
 import { ThermoBarView } from './components/thermobar/ThermoBarView';
 import { TorqueCalcView } from './components/calculators/TorqueCalcView';
 import { TubeBendingView } from './components/calculators/TubeBendingView';
+import { LzBendingSimView } from './components/calculators/LzBendingSimView';
 import { SafetyStockView } from './components/calculators/SafetyStockView';
 import { TopNav } from './components/TopNav';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
@@ -82,6 +83,7 @@ function parseUrlState(): {
     appParam === 'thermobar' ||
     appParam === 'torque' ||
     appParam === 'bending' ||
+    appParam === 'lz-bending' ||
     appParam === 'safety-stock' ||
     appParam === 'modeler-3d' ||
     appParam === 'planner' ||
@@ -136,9 +138,15 @@ export default function App() {
   const [tasks, setTasks] = useState<PlannerTask[]>(() =>
     loadStored(STORAGE_KEYS.tasks, DEFAULT_PLANNER_TASKS)
   );
-  const [opsState, setOpsState] = useState<OpsWorkspaceState>(() =>
-    loadStored(STORAGE_KEYS.ops, DEFAULT_OPERATIONS_STATE)
-  );
+  const [opsState, setOpsState] = useState<OpsWorkspaceState>(() => {
+    const stored = loadStored(STORAGE_KEYS.ops, DEFAULT_OPERATIONS_STATE);
+    const missingKpis = DEFAULT_OPERATIONS_STATE.kpis.filter(
+      (defKpi) => !stored.kpis.some((k) => k.id === defKpi.id)
+    );
+    return missingKpis.length > 0
+      ? { ...stored, kpis: [...stored.kpis, ...missingKpis] }
+      : stored;
+  });
   const [industry40State, setIndustry40State] = useState<Industry40State>(() =>
     loadStored(STORAGE_KEYS.industry40, DEFAULT_INDUSTRY40_STATE)
   );
@@ -385,6 +393,8 @@ export default function App() {
       ? 'Couple de Serrage Filetages'
       : activeRoute === 'bending'
       ? 'Flexion Barre & Tube Øi/Øe'
+      : activeRoute === 'lz-bending'
+      ? 'L/Z & Flexion par Dilatation'
       : activeRoute === 'safety-stock'
       ? 'Stock de Sécurité Client'
       : activeRoute === 'modeler-3d'
@@ -456,6 +466,7 @@ export default function App() {
             onOpenThermoBar={() => navigateTo('thermobar', null, false)}
             onOpenTorque={() => navigateTo('torque', null, false)}
             onOpenBending={() => navigateTo('bending', null, false)}
+            onOpenLzBending={() => navigateTo('lz-bending', null, false)}
             onOpenSafetyStock={() => navigateTo('safety-stock', null, false)}
             onOpenAddApp={() => {
               setEditingApp(null);
@@ -541,6 +552,19 @@ export default function App() {
             }}
             onOpenThermoBar={() => navigateTo('thermobar', null, false)}
             onOpenTorque={() => navigateTo('torque', null, false)}
+            onOpenLzBending={() => navigateTo('lz-bending', null, false)}
+          />
+        )}
+
+        {activeRoute === 'lz-bending' && (
+          <LzBendingSimView
+            onSendToDilatation={(tempFinalC, lengthMm, label) => {
+              setDilatationPreset({ tempFinalC, lengthMm, label });
+              navigateTo('dilatation');
+            }}
+            onOpenThermoBar={() => navigateTo('thermobar', null, false)}
+            onOpenTorque={() => navigateTo('torque', null, false)}
+            onOpenBending={() => navigateTo('bending', null, false)}
           />
         )}
 

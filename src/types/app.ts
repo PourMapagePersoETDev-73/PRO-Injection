@@ -5,6 +5,7 @@ export type BuiltinRouteId =
   | 'thermobar'
   | 'torque'
   | 'bending'
+  | 'lz-bending'
   | 'safety-stock'
   | 'modeler-3d'
   | 'planner'
@@ -228,6 +229,7 @@ export interface OpsShipment {
 export interface OpsKpiConfig {
   id: string;
   label: string;
+  category?: 'Commerce' | 'BE & Études' | 'Supply Chain' | 'Production & OTD';
   unit: string;
   target: number;
   higherIsBetter: boolean;
@@ -239,7 +241,17 @@ export interface OpsKpiConfig {
     | 'stock_ok'
     | 'parts_ready'
     | 'pipeline_eur'
-    | 'milestones_done';
+    | 'milestones_done'
+    | 'points_study'
+    | 'points_launched'
+    | 'points_to_ship'
+    | 'be_study_hours_avg'
+    | 'be_load_pct'
+    | 'client_indices_avg'
+    | 'prebom_rate_pct'
+    | 'shortage_rate_pct'
+    | 'china_mix_pct'
+    | 'fnc_rate_pct';
 }
 
 export interface OpsWorkspaceState {

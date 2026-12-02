@@ -18,6 +18,7 @@ export interface MaterialSpec {
   notes: string;
   color: string;
   e20GPa: number;
+  alphaMicroPerK?: number;
   curve: TempPoint[];
   warningAtTemp?: (tempC: number) => string | null;
 }
@@ -41,6 +42,7 @@ export const MATERIALS: MaterialSpec[] = [
       'Acier à moules et blocs hydrauliques prétraité à ~1000 MPa. Addition de soufre (S) pour l’usinabilité : bonne tenue à 250–320 °C, mais résilience transversale réduite.',
     color: '#2563EB',
     e20GPa: 210,
+    alphaMicroPerK: 12.0,
     curve: [
       { tempC: 20, rp02: 830, eGPa: 210 },
       { tempC: 100, rp02: 790, eGPa: 205 },
@@ -54,6 +56,37 @@ export const MATERIALS: MaterialSpec[] = [
     warningAtTemp: (t) =>
       t > 350
         ? 'Au-delà de 350 °C, risque de chute de dureté et d’adoucissement progressif sur acier prétraité ~300 HB.'
+        : null,
+  },
+  {
+    id: 'acier_sp300',
+    name: 'Acier SP300 (Prétraité ~300 HB · Distributeurs)',
+    shortName: 'Acier SP300',
+    family: 'Acier à moules',
+    designation: 'SP300 (Industeel / Arcelor) · ~290–330 HB · Distributeurs & plaques',
+    sourceStandard: 'SP300 / DIN 1.2738 mod.',
+    meltingRangeLabel: '1420–1460 °C',
+    serviceRangeLabel: '-20 à +350 °C',
+    minServiceTempC: -20,
+    maxServiceTempC: 350,
+    notes:
+      'Acier à moules et distributeurs haute homogénéité (~300 HB), sans ajout de soufre : meilleure ténacité transversale que le 1.2312 pour blocs chauds sollicités.',
+    color: '#0369A1',
+    e20GPa: 210,
+    alphaMicroPerK: 11.8,
+    curve: [
+      { tempC: 20, rp02: 850, eGPa: 210 },
+      { tempC: 100, rp02: 810, eGPa: 205 },
+      { tempC: 200, rp02: 765, eGPa: 198 },
+      { tempC: 250, rp02: 735, eGPa: 194 },
+      { tempC: 300, rp02: 700, eGPa: 190 },
+      { tempC: 320, rp02: 680, eGPa: 188 },
+      { tempC: 350, rp02: 645, eGPa: 185 },
+      { tempC: 400, rp02: 585, eGPa: 179 },
+    ],
+    warningAtTemp: (t) =>
+      t > 350
+        ? 'Au-delà de 350 °C, risque d’adoucissement progressif sur acier prétraité SP300 (~300 HB).'
         : null,
   },
   {
@@ -71,6 +104,7 @@ export const MATERIALS: MaterialSpec[] = [
       'Acier faiblement allié trempé et revenu de référence pour distributeurs et corps haute pression. Excellente ténacité sans fragilisation au soufre.',
     color: '#0284C7',
     e20GPa: 210,
+    alphaMicroPerK: 12.2,
     curve: [
       { tempC: 20, rp02: 750, eGPa: 210 },
       { tempC: 100, rp02: 715, eGPa: 205 },
@@ -97,6 +131,7 @@ export const MATERIALS: MaterialSpec[] = [
       'Acier travail à chaud standard des corps de buses et pointeaux RUNIPSYS : excellente tenue mécanique et résistance à la fatigue thermique jusqu’à 550 °C.',
     color: '#4338CA',
     e20GPa: 215,
+    alphaMicroPerK: 11.5,
     curve: [
       { tempC: 20, rp02: 1150, eGPa: 215 },
       { tempC: 100, rp02: 1110, eGPa: 210 },
@@ -123,6 +158,7 @@ export const MATERIALS: MaterialSpec[] = [
       'Inox durci par précipitation combinant résistance corrosion (polymères chlorés/fluorés) et très haute limite élastique pour 1000–1200 bar.',
     color: '#7C3AED',
     e20GPa: 196,
+    alphaMicroPerK: 10.8,
     curve: [
       { tempC: 20, rp02: 1000, eGPa: 196 },
       { tempC: 100, rp02: 950, eGPa: 191 },
@@ -153,6 +189,7 @@ export const MATERIALS: MaterialSpec[] = [
       'Inox austénitique bas carbone à faible Rp0,2 à chaud (~127 MPa à 300 °C). Limité autour de ~480–550 bar en paroi épaisse standard (K = 1,6).',
     color: '#059669',
     e20GPa: 193,
+    alphaMicroPerK: 16.5,
     curve: [
       { tempC: 20, rp02: 210, eGPa: 193 },
       { tempC: 100, rp02: 175, eGPa: 188 },
@@ -179,6 +216,7 @@ export const MATERIALS: MaterialSpec[] = [
       'Excellente tenue chimique (PA/PVC/résines corrosives), mais limite élastique à 300 °C (~135 MPa) insuffisante pour 1000 bar sans forte épaisseur ou frettage.',
     color: '#0D9488',
     e20GPa: 193,
+    alphaMicroPerK: 16.5,
     curve: [
       { tempC: 20, rp02: 220, eGPa: 193 },
       { tempC: 100, rp02: 185, eGPa: 188 },
@@ -205,6 +243,7 @@ export const MATERIALS: MaterialSpec[] = [
       'Double limite élastique vs 304L/316L, mais strictement plafonné à 250 °C en service continu (risque de fragilisation de la phase ferritique à 300–475 °C).',
     color: '#9333EA',
     e20GPa: 200,
+    alphaMicroPerK: 13.0,
     curve: [
       { tempC: 20, rp02: 460, eGPa: 200 },
       { tempC: 100, rp02: 400, eGPa: 194 },
@@ -235,6 +274,7 @@ export const MATERIALS: MaterialSpec[] = [
       'Alliage des pointes EASYTIP haute conductivité thermique avec tenue mécanique élevée. À surveiller au-delà de 320 °C (sur-vieillissement).',
     color: '#D97706',
     e20GPa: 131,
+    alphaMicroPerK: 17.8,
     curve: [
       { tempC: 20, rp02: 900, eGPa: 131 },
       { tempC: 100, rp02: 870, eGPa: 128 },
@@ -265,6 +305,7 @@ export const MATERIALS: MaterialSpec[] = [
       'Très haute conductivité thermique, mais limite élastique très faible (~28 MPa à 300 °C) et fluage rapide dès 200 °C : inutilisable seul en pression > 100 bar.',
     color: '#EA580C',
     e20GPa: 115,
+    alphaMicroPerK: 17.0,
     curve: [
       { tempC: 20, rp02: 70, eGPa: 115 },
       { tempC: 100, rp02: 62, eGPa: 111 },
@@ -296,6 +337,7 @@ export const MATERIALS: MaterialSpec[] = [
       'PEEK chargé 30 % fibres de verre : utilisé pour bagues d’isolation thermique, pas pour enceinte 800–1200 bar à chaud (plafond ~46 bar à 300 °C).',
     color: '#DB2777',
     e20GPa: 9.5,
+    alphaMicroPerK: 25.0,
     curve: [
       { tempC: 20, rp02: 135, eGPa: 9.5 },
       { tempC: 100, rp02: 112, eGPa: 8.8 },

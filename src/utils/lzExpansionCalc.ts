@@ -1,0 +1,752 @@
+import type { MaterialSpec } from '../data/thermobarMaterials';
+import { interpolateRp02, interpolateYoungModulusGPa } from './pressureCalc';
+import { evaluateThreadTorque, type ThreadTorqueResult } from './torqueAndBendingCalc';
+
+export type LzAssemblyMode = 'runipsys_half' | 'competitor_cold';
+export type LzHeadSupportMode = 'pinned_contact' | 'guided_fixed';
+export type LzNozzleArchitecture = 'monobloc' | 'two_part';
+
+export interface TwoPartNozzleInput {
+  upperMaterial: MaterialSpec; // Matière partie haute (porte-nez / contact moule)
+  nutMaterial: MaterialSpec; // Matière écrou d'assemblage
+  dExtUpperMm: number; // Ø extérieur Partie 2 haute (différent de Partie 1)
+  splitRatio: number; // Position axiale jonction / écrou dans Z (0.25..0.70)
+  threadDiameterMm: number; // Diamètre nominal filetage écrou (ex: 36 pour M36×1.50)
+  threadPitchMm: number; // Pas (ex: 1.5)
+  dkmMm: number; // Diamètre moyen appui écrou
+  engagementMm: number; // Longueur filetée en prise
+  muThread: number; // Frottement filets
+  muHead: number; // Frottement face d'appui écrou
+  radialClearanceMm: number; // Jeu radial de glissement (mm)
+  appliedTorqueNm: number; // Couple de serrage appliqué sur l'écrou (N·m)
+  meltPressureBar: number; // Pression plastique interne dans le canal (ex: 1200 bar)
+}
+
+export type TwoPartLeakStatus =
+  | 'sealed'
+  | 'tight_margin'
+  | 'seepage'
+  | 'leak'
+  | 'radial_blowout'
+  | 'overtorque';
+
+export interface TwoPartLeakResult {
+  appliedTorqueNm: number;
+  meltPressureBar: number;
+  meltPressureMPa: number;
+  dSealExtMm: number;
+  sealAreaMm2: number;
+  sealModulusMm3: number;
+  nominalSealLandMm: number;
+  remainingSealLandMm: number;
+  radialSlipMm: number;
+
+  torqueArmMm: number;
+  fvAssemblyN: number;
+  deltaFvThermalN: number;
+  fvAtTempN: number;
+
+  meltHydrostaticForceN: number;
+  bendingMomentJointNm: number;
+  sigmaBendingJointMPa: number;
+  equivalentBendingForceN: number;
+
+  pContactMeanMPa: number;
+  pContactMinMPa: number;
+  pContactMaxMPa: number;
+  requiredSealPressureMPa: number;
+  mSealFactor: number;
+
+  torqueLiftOffNm: number;
+  torqueMinSealNm: number;
+  torqueMaxVdiNm: number;
+  canSealWithinThreadLimit: boolean;
+  torqueSafetyMarginPct: number;
+  leakGapMicrons: number;
+
+  leakStatus: TwoPartLeakStatus;
+  leakStatusLabel: string;
+  leakExplanation: string;
+}
+
+export interface LzBendingInput {
+  distanceLMm: number; // Distance L axe buse -> liaison fixe distributeur (mm)
+  heightZMm: number; // Distance libre Z entre distributeur marron et moule bleu fixe (mm)
+  dExtMm: number; // Ø extérieur corps buse (ou Partie 1 basse en mode 2 parties) (mm)
+  dIntMm: number; // Ø intérieur canal matière corps buse (mm)
+  contactDiamMm: number; // Ø embout cylindrique dans moule fixe (mm)
+  contactHeightMm: number; // Hauteur embout / épaisseur siège moule (mm)
+  tipBoreDiamMm?: number; // Ø trou en bout d'embout (cône 2 à 8 mm, défaut 4 mm)
+  manifoldMaterial: MaterialSpec; // Matière distributeur (barre marron)
+  nozzleMaterial: MaterialSpec; // Matière buse principale (ou Partie 1 basse)
+  tempSimC: number; // Température simulée 0..400 °C
+  assemblyMode: LzAssemblyMode; // RUNIPSYS demi-dilatation vs montage à froid
+  assemblyTempC: number; // Mi-température d'assemblage RUNIPSYS (~125 °C)
+  coldRefTempC: number; // Température à froid (20 °C)
+  hotRefTempC: number; // Température de service nominale (250–320 °C)
+  headSupportMode: LzHeadSupportMode; // Appui cylindrique court vs bi-encastrée
+  safetyFactor: number;
+  architecture: LzNozzleArchitecture;
+  twoPart?: TwoPartNozzleInput;
+}
+
+export interface LzBeamProfilePoint {
+  yMm: number;
+  yNorm: number; // 0 (base distributeur marron) -> 1 (face moule bleu fixe)
+  deflectionMm: number; // Déplacement latéral en flexion pure (0 = axe neutre, pied = effectiveDeltaMm)
+  stressMPa: number; // Contrainte flexion max |σ(y)| en MPa
+  inTaperZone: boolean;
+}
+
+export interface LzBendingResult {
+  lzRatio: number;
+  lzStatus: 'standard_ok' | 'runipsys_half_ok' | 'two_part_ok' | 'impossible';
+  lzStatusLabel: string;
+  lzExplanation: string;
+  invalidGeometry: boolean;
+  geometryWarning: string | null;
+
+  alphaManifoldMicroPerK: number;
+  effectiveAsmTempC: number;
+  deltaBaseMm: number; // Déplacement thermique total imposé au distributeur (mm)
+  effectiveDeltaMm: number; // Déplacement repris en flexion après jeu (mm)
+  slipAtJointMm: number; // Glissement latéral absorbé au joint par le jeu (mm)
+  deltaColdMm: number;
+  deltaHotMm: number;
+  competitorHotDeltaMm: number;
+
+  dExtLowerMm: number;
+  dExtUpperMm: number;
+  tipBoreDiamMm: number;
+  splitYNorm: number;
+  splitHeightMm: number;
+
+  iBodyMm4: number;
+  iUpperMm4: number;
+  iTaperAvgMm4: number;
+  iContactMm4: number;
+  iEquivalentMm4: number;
+  stiffnessNPerMm: number;
+
+  eNozzleGPa: number;
+  rp02NozzleAtTemp: number;
+  sigmaAdmMPa: number;
+
+  lateralForceN: number;
+  momentBaseNm: number;
+  momentTaperNm: number;
+  momentHeadNm: number;
+
+  sigmaBaseMPa: number;
+  sigmaTaperMPa: number;
+  sigmaHeadMPa: number;
+  sigmaMaxMPa: number;
+  criticalLocation:
+    | 'Pied buse (Partie 1)'
+    | 'Corps Partie 2 (haut)'
+    | 'Cône de raccordement'
+    | 'Tête guidée (moule)';
+
+  contactBearingPressureMPa: number;
+  headAngleDeg: number;
+  utilizationPct: number;
+  actualSafetyFactor: number;
+
+  // Comparison at hotRefTempC: RUNIPSYS half-expansion vs Cold assembly
+  runipsysPeakStressMPa: number;
+  competitorHotStressMPa: number;
+  stressReductionPct: number;
+
+  // Two-part nozzle + clearance + nut + leak results
+  clearanceMm: number;
+  clearanceUsedPct: number;
+  clearanceRemainingMm: number;
+  recommendedMinClearanceMm: number;
+  nutTorqueResult: ThreadTorqueResult | null;
+  leakAnalysis: TwoPartLeakResult | null;
+
+  status: 'conforme' | 'limite' | 'non_conforme';
+  statusLabel: string;
+  profile: LzBeamProfilePoint[];
+}
+
+export function getAlphaPerK(material: MaterialSpec): number {
+  return (material.alphaMicroPerK ?? 12.0) * 1e-6;
+}
+
+export function evaluateLzBending(input: LzBendingInput): LzBendingResult {
+  const L = Math.max(10, input.distanceLMm);
+  const Z = Math.max(20, input.heightZMm);
+  const dExtLower = Math.max(10, input.dExtMm);
+  const isTwoPart = input.architecture === 'two_part' && Boolean(input.twoPart);
+  const dExtUpper = isTwoPart
+    ? Math.max(10, input.twoPart!.dExtUpperMm)
+    : dExtLower;
+  const dInt = Math.max(0, input.dIntMm);
+  const dContact = Math.max(4, input.contactDiamMm);
+  const hContact = Math.max(4, input.contactHeightMm);
+  const tipBore = Math.max(1.5, Math.min(dContact - 0.8, input.tipBoreDiamMm ?? 4));
+
+  // Conical transition height just below the blue mold embout
+  const taperHeightMm = Math.min(Z * 0.16, Math.max(4, Math.abs(dExtUpper - dContact) * 0.55));
+  const hBody = Math.max(6, Z - taperHeightMm);
+  const splitRatio = isTwoPart
+    ? Math.max(0.2, Math.min(0.75, input.twoPart!.splitRatio))
+    : 1.0;
+  const splitHeightMm = isTwoPart
+    ? Math.max(4, Math.min(hBody - 4, splitRatio * Z))
+    : hBody;
+  const splitYNorm = splitHeightMm / Z;
+
+  const dTaperMean = (dExtUpper + dContact) / 2;
+  const dIntTaperMean = (dInt + tipBore) / 2;
+
+  const invalidGeometry =
+    dInt >= dExtLower || dInt >= dExtUpper || tipBore >= dContact;
+  const safeDIntLower = Math.min(dInt, dExtLower - 1);
+  const safeDIntUpper = Math.min(dInt, dExtUpper - 1);
+  const safeDIntTaper = Math.min(dIntTaperMean, dTaperMean - 0.8);
+  const safeDIntContact = Math.min(tipBore, dContact - 0.8);
+
+  let geometryWarning: string | null = null;
+  if (tipBore >= dContact) {
+    geometryWarning = `Attention : Ø orifice embout (${tipBore} mm) ≥ Ø extérieur embout (${dContact} mm).`;
+  } else if (dInt >= dExtLower) {
+    geometryWarning = `Attention : Ø intérieur canal (${dInt} mm) ≥ Ø extérieur Partie 1 (${dExtLower} mm).`;
+  } else if (isTwoPart && dInt >= dExtUpper) {
+    geometryWarning = `Attention : Ø intérieur canal (${dInt} mm) ≥ Ø extérieur Partie 2 (${dExtUpper} mm).`;
+  }
+
+  // Thermal expansion displacement of the brown manifold relative to fixed mold
+  const alphaManifold = getAlphaPerK(input.manifoldMaterial);
+  const alphaManifoldMicroPerK = alphaManifold * 1e6;
+  const effectiveAsmTempC =
+    input.assemblyMode === 'runipsys_half' ? input.assemblyTempC : input.coldRefTempC;
+
+  const deltaAtTemp = (t: number, asmT: number) => L * alphaManifold * (t - asmT);
+
+  const deltaBaseMm = deltaAtTemp(input.tempSimC, effectiveAsmTempC);
+  const deltaColdMm = deltaAtTemp(input.coldRefTempC, effectiveAsmTempC);
+  const deltaHotMm = deltaAtTemp(input.hotRefTempC, effectiveAsmTempC);
+  const competitorHotDeltaMm = deltaAtTemp(input.hotRefTempC, input.coldRefTempC);
+
+  // Two-part clearance absorption
+  const clearanceMm = isTwoPart ? Math.max(0, input.twoPart!.radialClearanceMm) : 0;
+  const applyClearance = (d: number) => {
+    if (!isTwoPart || clearanceMm <= 0) return d;
+    const absD = Math.abs(d);
+    if (absD <= clearanceMm) return 0;
+    return Math.sign(d) * (absD - clearanceMm);
+  };
+  const effectiveDeltaMm = applyClearance(deltaBaseMm);
+  const slipAtJointMm = deltaBaseMm - effectiveDeltaMm;
+  const recommendedMinClearanceMm = Math.max(Math.abs(deltaColdMm), Math.abs(deltaHotMm));
+  const clearanceUsedPct =
+    clearanceMm > 0 ? (Math.abs(deltaBaseMm) / clearanceMm) * 100 : Math.abs(deltaBaseMm) > 0 ? 999 : 0;
+  const clearanceRemainingMm = clearanceMm - Math.abs(deltaBaseMm);
+
+  // Nut thread torque evaluation (if two-part)
+  const nutTorqueResult: ThreadTorqueResult | null =
+    isTwoPart && input.twoPart
+      ? evaluateThreadTorque({
+          diameterMm: input.twoPart.threadDiameterMm,
+          pitchMm: input.twoPart.threadPitchMm,
+          maleMaterial: input.nozzleMaterial,
+          femaleMaterial: input.twoPart.nutMaterial,
+          tempC: input.tempSimC,
+          muThread: input.twoPart.muThread,
+          muHead: input.twoPart.muHead,
+          dkmMm: input.twoPart.dkmMm,
+          engagementMm: input.twoPart.engagementMm,
+          safetyFactor: input.safetyFactor,
+        })
+      : null;
+
+  // L/Z Ratio & status
+  const lzRatio = L / Z;
+  let lzStatus: LzBendingResult['lzStatus'] = 'standard_ok';
+  let lzStatusLabel = 'OK Standard (L/Z ≤ 2,0)';
+  let lzExplanation =
+    'Ratio inférieur ou égal à 2,0 : passe en montage standard à froid comme en demi-dilatation RUNIPSYS.';
+
+  if (isTwoPart) {
+    if (clearanceRemainingMm >= -0.005) {
+      lzStatus = 'two_part_ok';
+      lzStatusLabel = `OK Buse 2 parties + Jeu ${clearanceMm.toFixed(2)} mm (L/Z = ${lzRatio.toFixed(2)})`;
+      lzExplanation =
+        'Le jeu radial intégré sous l’écrou absorbe le déplacement thermique latéral sans brider la buse en flexion.';
+    } else {
+      lzStatus = lzRatio >= 3.0 ? 'impossible' : 'runipsys_half_ok';
+      lzStatusLabel = `Jeu insuffisant (${Math.abs(deltaBaseMm).toFixed(2)} > ${clearanceMm.toFixed(2)} mm)`;
+      lzExplanation = `Augmentez le jeu radial à au moins ${recommendedMinClearanceMm.toFixed(2)} mm pour annuler le moment de flexion au joint.`;
+    }
+  } else if (lzRatio >= 3.0) {
+    lzStatus = 'impossible';
+    lzStatusLabel = 'Non possible monobloc (L/Z ≥ 3,0)';
+    lzExplanation =
+      'Au-delà de L/Z = 3,0, la buse monobloc encaisse une flexion excessive : augmentez Z, réduisez L ou passez en buse 2 parties avec jeu et écrou d’assemblage.';
+  } else if (lzRatio > 2.0) {
+    if (input.assemblyMode === 'runipsys_half') {
+      lzStatus = 'runipsys_half_ok';
+      lzStatusLabel = 'OK RUNIPSYS Demi-Dilatation (2 < L/Z < 3)';
+      lzExplanation =
+        'Hors limite concurrente (> 2,0) mais validé par l’architecture RUNIPSYS : assemblage à mi-température (~125 °C) donnant une demi-contrainte à froid et à chaud en sens opposé.';
+    } else {
+      lzStatus = 'runipsys_half_ok';
+      lzStatusLabel = 'Hors limite à froid (> 2,0) — Passer en Demi-Dilatation';
+      lzExplanation =
+        'Les systèmes montés à froid sont limités à L/Z ≤ 2,0. Activez le mode RUNIPSYS demi-dilatation (~125 °C) pour valider jusqu’à L/Z < 3,0.';
+    }
+  }
+
+  // Hollow beam inertias & section moduli for each stepped section
+  const iBodyMm4 = (Math.PI / 64) * (Math.pow(dExtLower, 4) - Math.pow(safeDIntLower, 4));
+  const iUpperMm4 = (Math.PI / 64) * (Math.pow(dExtUpper, 4) - Math.pow(safeDIntUpper, 4));
+  const iTaperAvgMm4 = (Math.PI / 64) * (Math.pow(dTaperMean, 4) - Math.pow(safeDIntTaper, 4));
+  const iContactMm4 = (Math.PI / 64) * (Math.pow(dContact, 4) - Math.pow(safeDIntContact, 4));
+
+  const wBody = (Math.PI / 32) * ((Math.pow(dExtLower, 4) - Math.pow(safeDIntLower, 4)) / dExtLower);
+  const wUpper = (Math.PI / 32) * ((Math.pow(dExtUpper, 4) - Math.pow(safeDIntUpper, 4)) / dExtUpper);
+  const wTaper =
+    (Math.PI / 32) * ((Math.pow(dTaperMean, 4) - Math.pow(safeDIntTaper, 4)) / dTaperMean);
+  const wContact =
+    (Math.PI / 32) * ((Math.pow(dContact, 4) - Math.pow(safeDIntContact, 4)) / dContact);
+
+  const upperMat = isTwoPart && input.twoPart ? input.twoPart.upperMaterial : input.nozzleMaterial;
+
+  // Piecewise Castigliano compliance solver (using u = Z - y from mold head u=0 to base u=Z)
+  const solveAtTemp = (tempC: number, absDeltaMm: number) => {
+    const eLowerGPa = Math.max(0.5, interpolateYoungModulusGPa(input.nozzleMaterial, tempC));
+    const eUpperGPa = isTwoPart
+      ? Math.max(0.5, interpolateYoungModulusGPa(upperMat, tempC))
+      : eLowerGPa;
+
+    const eiLower = eLowerGPa * 1000 * iBodyMm4;
+    const eiUpper = eUpperGPa * 1000 * iUpperMm4;
+    const eiTaper = eUpperGPa * 1000 * iTaperAvgMm4;
+
+    // Intervals in u = Z - y:
+    // Taper: [0, taperHeightMm] -> eiTaper
+    // Upper body (if two-part): [taperHeightMm, Z - splitHeightMm] -> eiUpper
+    // Lower body: [Z - splitHeightMm, Z] (or [taperHeightMm, Z] in monobloc) -> eiLower
+    const uSplit = isTwoPart ? Z - splitHeightMm : taperHeightMm;
+    const segments = [
+      { ua: 0, ub: taperHeightMm, ei: eiTaper },
+      ...(isTwoPart && uSplit > taperHeightMm
+        ? [{ ua: taperHeightMm, ub: uSplit, ei: eiUpper }]
+        : []),
+      { ua: isTwoPart ? uSplit : taperHeightMm, ub: Z, ei: eiLower },
+    ];
+
+    let a0 = 0;
+    let a1 = 0;
+    let a2 = 0;
+    for (const seg of segments) {
+      if (seg.ub <= seg.ua) continue;
+      a0 += (seg.ub - seg.ua) / seg.ei;
+      a1 += (seg.ub * seg.ub - seg.ua * seg.ua) / (2 * seg.ei);
+      a2 += (Math.pow(seg.ub, 3) - Math.pow(seg.ua, 3)) / (3 * seg.ei);
+    }
+
+    const compliance = input.headSupportMode === 'pinned_contact' ? a2 : a2 - (a1 * a1) / a0;
+    const stiffnessNPerMm = 1 / compliance;
+    const forceN = stiffnessNPerMm * absDeltaMm;
+    const mHeadPerF = input.headSupportMode === 'pinned_contact' ? 0 : a1 / a0;
+
+    const mBaseNmm = forceN * Math.abs(Z - mHeadPerF);
+    const mJointNmm = forceN * Math.abs(Z - splitHeightMm - mHeadPerF);
+    const mTaperNmm = forceN * Math.abs(taperHeightMm - mHeadPerF);
+    const mHeadNmm = forceN * mHeadPerF;
+
+    const sigBase = mBaseNmm / wBody;
+    const sigUpperJoint = isTwoPart ? mJointNmm / wUpper : 0;
+    const sigTaper = mTaperNmm / wTaper;
+    const sigHead = mHeadNmm / wContact;
+    const sigMax = Math.max(sigBase, sigUpperJoint, sigTaper, sigHead);
+
+    let criticalLocation: LzBendingResult['criticalLocation'] = 'Pied buse (Partie 1)';
+    if (sigHead >= sigMax - 0.01 && sigHead > 0.01) {
+      criticalLocation = 'Tête guidée (moule)';
+    } else if (sigTaper >= sigMax - 0.01 && sigTaper > 0.01) {
+      criticalLocation = 'Cône de raccordement';
+    } else if (isTwoPart && sigUpperJoint >= sigMax - 0.01 && sigUpperJoint > 0.01) {
+      criticalLocation = 'Corps Partie 2 (haut)';
+    }
+
+    return {
+      eLowerGPa,
+      eUpperGPa,
+      stiffnessNPerMm,
+      forceN,
+      mHeadPerF,
+      mBaseNm: mBaseNmm / 1000,
+      mJointNm: mJointNmm / 1000,
+      mTaperNm: mTaperNmm / 1000,
+      mHeadNm: mHeadNmm / 1000,
+      sigBase,
+      sigUpperJoint,
+      sigTaper,
+      sigHead,
+      sigMax,
+      criticalLocation,
+      compliance,
+    };
+  };
+
+  const nowRes = solveAtTemp(input.tempSimC, Math.abs(effectiveDeltaMm));
+  const iEquivalentMm4 =
+    Math.pow(Z, 3) / (3 * nowRes.compliance * (nowRes.eLowerGPa * 1000));
+
+  const rp02Lower = Math.max(0, interpolateRp02(input.nozzleMaterial, input.tempSimC));
+  const rp02Upper = isTwoPart
+    ? Math.max(0, interpolateRp02(upperMat, input.tempSimC))
+    : rp02Lower;
+  const rp02NozzleAtTemp = isTwoPart ? Math.min(rp02Lower, rp02Upper) : rp02Lower;
+  const safeS = Math.max(1.0, input.safetyFactor);
+  const sigmaAdmMPa = rp02NozzleAtTemp / safeS;
+
+  const contactBearingPressureMPa = nowRes.forceN / (dContact * hContact);
+
+  // Comparison at hotRefTempC (RUNIPSYS peak vs Competitor cold-start)
+  const runipsysColdRes = solveAtTemp(
+    input.coldRefTempC,
+    Math.abs(applyClearance(deltaAtTemp(input.coldRefTempC, input.assemblyTempC)))
+  );
+  const runipsysHotRes = solveAtTemp(
+    input.hotRefTempC,
+    Math.abs(applyClearance(deltaAtTemp(input.hotRefTempC, input.assemblyTempC)))
+  );
+  const competitorHotRes = solveAtTemp(
+    input.hotRefTempC,
+    Math.abs(competitorHotDeltaMm)
+  );
+  const runipsysPeakStressMPa = Math.max(runipsysColdRes.sigMax, runipsysHotRes.sigMax);
+  const competitorHotStressMPa = competitorHotRes.sigMax;
+  const stressReductionPct =
+    competitorHotStressMPa > 0.1
+      ? ((competitorHotStressMPa - runipsysPeakStressMPa) / competitorHotStressMPa) * 100
+      : 0;
+
+  // --- TWO-PART SEALING & MELT LEAK PHYSICS (1200 bar @ 300-320 °C) ---
+  let leakAnalysis: TwoPartLeakResult | null = null;
+  if (isTwoPart && input.twoPart && nutTorqueResult) {
+    const tp = input.twoPart;
+    const dSealExtMm = Math.min(dExtLower, dExtUpper);
+    const safeDIntSeal = Math.min(dInt, dSealExtMm - 0.8);
+    const nominalSealLandMm = Math.max(0.2, (dSealExtMm - safeDIntSeal) / 2);
+    const radialSlipMm = Math.abs(slipAtJointMm);
+    const remainingSealLandMm = Math.max(0, nominalSealLandMm - radialSlipMm);
+
+    const sealAreaMm2 =
+      remainingSealLandMm > 0
+        ? (Math.PI / 4) * (dSealExtMm * dSealExtMm - safeDIntSeal * safeDIntSeal)
+        : 0.01;
+    const sealModulusMm3 =
+      (Math.PI / 32) *
+      ((Math.pow(dSealExtMm, 4) - Math.pow(safeDIntSeal, 4)) / dSealExtMm);
+
+    // Torque -> Clamping Force arm (VDI 2230, N·mm / N)
+    const pitchArmMm = 0.159155 * tp.threadPitchMm;
+    const threadFricArmMm = 0.57735 * tp.muThread * nutTorqueResult.d2Mm;
+    const headFricArmMm = 0.5 * tp.muHead * Math.max(tp.threadDiameterMm * 1.05, tp.dkmMm);
+    const torqueArmMm = pitchArmMm + threadFricArmMm + headFricArmMm;
+
+    const appliedTorqueNm = Math.max(0, tp.appliedTorqueNm);
+    const fvAssemblyN = (appliedTorqueNm * 1000) / torqueArmMm;
+
+    // Thermal modulus relaxation + differential expansion between clamped nozzle flanges & nut
+    const eNutAsm = Math.max(10, interpolateYoungModulusGPa(tp.nutMaterial, effectiveAsmTempC));
+    const eNutNow = Math.max(10, interpolateYoungModulusGPa(tp.nutMaterial, input.tempSimC));
+    const eRatio = eNutNow / eNutAsm;
+    const relaxFactor = input.tempSimC > 150 ? 0.94 : 0.98;
+
+    const alphaAvgNozzle = (getAlphaPerK(input.nozzleMaterial) + getAlphaPerK(upperMat)) / 2;
+    const alphaNut = getAlphaPerK(tp.nutMaterial);
+    const lClampMm = Math.max(14, tp.engagementMm * 0.85 + 10);
+    const deltaLDiffMm = lClampMm * (alphaAvgNozzle - alphaNut) * (input.tempSimC - effectiveAsmTempC);
+
+    const aNutMm2 = Math.max(
+      nutTorqueResult.stressAreaMm2 * 0.95,
+      (Math.PI / 4) * (Math.pow(tp.threadDiameterMm * 1.24, 2) - Math.pow(tp.threadDiameterMm, 2))
+    );
+    const eAvgNowMPa = ((nowRes.eLowerGPa + nowRes.eUpperGPa) / 2) * 1000;
+    const eNutNowMPa = eNutNow * 1000;
+    const axialComplianceJoint =
+      lClampMm / (eNutNowMPa * aNutMm2) + lClampMm / (eAvgNowMPa * Math.max(20, sealAreaMm2));
+    const axialStiffnessNPerMm = 1 / axialComplianceJoint;
+    const deltaFvThermalN = deltaLDiffMm * axialStiffnessNPerMm;
+
+    const fvAtTempN = Math.max(0, fvAssemblyN * eRatio * relaxFactor + deltaFvThermalN);
+
+    // Opening loads at joint: 1200 bar hydrostatic melt pressure + bending moment
+    const meltPressureBar = Math.max(0, tp.meltPressureBar);
+    const meltPressureMPa = meltPressureBar * 0.1;
+    const boreAreaMm2 = (Math.PI / 4) * safeDIntSeal * safeDIntSeal;
+    const meltHydrostaticForceN = meltPressureMPa * boreAreaMm2;
+
+    const bendingMomentJointNm = nowRes.mJointNm;
+    const sigmaBendingJointMPa = (bendingMomentJointNm * 1000) / Math.max(1, sealModulusMm3);
+    const equivalentBendingForceN = sigmaBendingJointMPa * sealAreaMm2;
+
+    const pContactMeanMPa = (fvAtTempN - meltHydrostaticForceN) / sealAreaMm2;
+    const pContactMinMPa = pContactMeanMPa - sigmaBendingJointMPa;
+    const pContactMaxMPa = pContactMeanMPa + sigmaBendingJointMPa;
+
+    // Melt viscosity + radial land thinning sealing factor (higher at 300-320°C molten state)
+    const tempMeltFactor =
+      input.tempSimC <= 180
+        ? 1.05
+        : 1.15 + 0.17 * Math.min(1.4, (input.tempSimC - 180) / 140);
+    const landThinningFactor =
+      remainingSealLandMm > 0.25
+        ? Math.pow(nominalSealLandMm / Math.max(0.4, remainingSealLandMm), 0.32)
+        : 3.0;
+    const mSealFactor = Math.min(2.6, tempMeltFactor * landThinningFactor);
+    const requiredSealPressureMPa = meltPressureMPa * mSealFactor;
+
+    const fvLiftOffReqN = meltHydrostaticForceN + sealAreaMm2 * sigmaBendingJointMPa;
+    const fvSealReqN =
+      meltHydrostaticForceN + sealAreaMm2 * (sigmaBendingJointMPa + requiredSealPressureMPa);
+
+    const fvToAssemblyTorque = (fvTargetN: number) => {
+      const fvAsmNeeded = Math.max(0, (fvTargetN - deltaFvThermalN) / (eRatio * relaxFactor));
+      return (fvAsmNeeded * torqueArmMm) / 1000;
+    };
+
+    const torqueLiftOffNm = fvToAssemblyTorque(fvLiftOffReqN);
+    const torqueMinSealNm = fvToAssemblyTorque(fvSealReqN);
+    const torqueMaxVdiNm = nutTorqueResult.torqueMaxNm;
+    const canSealWithinThreadLimit =
+      remainingSealLandMm > 0.35 && torqueMinSealNm <= torqueMaxVdiNm;
+
+    const unclampedForceN = Math.max(0, fvLiftOffReqN - fvAtTempN);
+    const leakGapMicrons = (unclampedForceN / axialStiffnessNPerMm) * 1000;
+
+    const torqueSafetyMarginPct =
+      torqueMinSealNm > 0.1
+        ? ((appliedTorqueNm - torqueMinSealNm) / torqueMinSealNm) * 100
+        : 100;
+
+    let leakStatus: TwoPartLeakStatus = 'sealed';
+    let leakStatusLabel = 'ÉTANCHE — Joint validé';
+    let leakExplanation = `Pression de contact minimale (${pContactMinMPa.toFixed(1)} MPa) supérieure au seuil d’étanchéité (${requiredSealPressureMPa.toFixed(1)} MPa) à ${meltPressureBar} bar.`;
+
+    if (remainingSealLandMm <= 0.35) {
+      leakStatus = 'radial_blowout';
+      leakStatusLabel = 'FUITE RADIALE (Jeu ≥ largeur portée)';
+      leakExplanation = `Le glissement radial (${radialSlipMm.toFixed(2)} mm) consomme quasi toute la paroi d’étanchéité (${nominalSealLandMm.toFixed(2)} mm) : décentrement critique au plan de joint.`;
+    } else if (pContactMinMPa <= 0) {
+      leakStatus = 'leak';
+      leakStatusLabel = `FUITE FRANCHE (Ouverture ≈ ${leakGapMicrons.toFixed(1)} µm)`;
+      leakExplanation = `La face tendue du joint décolle sous ${meltPressureBar} bar + flexion : passez le serrage au-dessus de ${torqueMinSealNm.toFixed(0)} N·m.`;
+    } else if (pContactMinMPa < requiredSealPressureMPa) {
+      leakStatus = 'seepage';
+      leakStatusLabel = 'FUITE / SUINTEMENT PLASTIQUE';
+      leakExplanation = `Pression de contact mini (${pContactMinMPa.toFixed(1)} MPa) insuffisante face à ${meltPressureBar} bar à ${input.tempSimC} °C (seuil ${requiredSealPressureMPa.toFixed(1)} MPa → serrer ≥ ${torqueMinSealNm.toFixed(0)} N·m).`;
+    } else if (appliedTorqueNm > torqueMaxVdiNm) {
+      leakStatus = 'overtorque';
+      leakStatusLabel = 'SUR-SERRAGE (Filetage écrou dépassé)';
+      leakExplanation = `Couple appliqué (${appliedTorqueNm.toFixed(0)} N·m) supérieur à la limite VDI 2230 de l’écrou à ${input.tempSimC} °C (${torqueMaxVdiNm.toFixed(0)} N·m) : risque de grippage / rupture filets.`;
+    } else if (pContactMinMPa < requiredSealPressureMPa * 1.15) {
+      leakStatus = 'tight_margin';
+      leakStatusLabel = 'ÉTANCHE — Marge serrage serrée';
+      leakExplanation = `Étanchéité assurée mais marge < 15 % (${pContactMinMPa.toFixed(1)} vs ${requiredSealPressureMPa.toFixed(1)} MPa requis).`;
+    }
+
+    leakAnalysis = {
+      appliedTorqueNm,
+      meltPressureBar,
+      meltPressureMPa,
+      dSealExtMm,
+      sealAreaMm2,
+      sealModulusMm3,
+      nominalSealLandMm,
+      remainingSealLandMm,
+      radialSlipMm,
+      torqueArmMm,
+      fvAssemblyN,
+      deltaFvThermalN,
+      fvAtTempN,
+      meltHydrostaticForceN,
+      bendingMomentJointNm,
+      sigmaBendingJointMPa,
+      equivalentBendingForceN,
+      pContactMeanMPa,
+      pContactMinMPa,
+      pContactMaxMPa,
+      requiredSealPressureMPa,
+      mSealFactor,
+      torqueLiftOffNm,
+      torqueMinSealNm,
+      torqueMaxVdiNm,
+      canSealWithinThreadLimit,
+      torqueSafetyMarginPct,
+      leakGapMicrons,
+      leakStatus,
+      leakStatusLabel,
+      leakExplanation,
+    };
+  }
+
+  // Build exact beam deflection & stress profile along y in [0, Z]
+  const steps = 40;
+  const profile: LzBeamProfilePoint[] = [];
+  const eLowerMPa = nowRes.eLowerGPa * 1000;
+  const eUpperMPa = nowRes.eUpperGPa * 1000;
+  const sign = effectiveDeltaMm >= 0 ? 1 : -1;
+  let theta = 0;
+  let vRel = 0;
+  let prevCurvature = 0;
+  let prevTheta = 0;
+  let headAngleRad = 0;
+
+  for (let i = 0; i <= steps; i++) {
+    const y = (Z * i) / steps;
+    const inTaperZone = y > hBody;
+    const inUpperZone = isTwoPart && y >= splitHeightMm && !inTaperZone;
+
+    let localDiameter = dExtLower;
+    let localEMPa = eLowerMPa;
+    let localDIntTarget = dInt;
+    if (inTaperZone) {
+      const fracInTaper = Math.min(1, (y - hBody) / taperHeightMm);
+      localDiameter = dExtUpper - fracInTaper * (dExtUpper - dContact);
+      localDIntTarget = dInt - fracInTaper * (dInt - tipBore);
+      localEMPa = eUpperMPa;
+    } else if (inUpperZone) {
+      localDiameter = dExtUpper;
+      localEMPa = eUpperMPa;
+    }
+
+    const localDInt = Math.min(localDIntTarget, localDiameter - 0.8);
+    const iLocal = (Math.PI / 64) * (Math.pow(localDiameter, 4) - Math.pow(localDInt, 4));
+    const wLocal = iLocal / (localDiameter / 2);
+
+    const mSignedNmm = -sign * nowRes.forceN * (Z - y - nowRes.mHeadPerF);
+    const curvature = mSignedNmm / (localEMPa * iLocal);
+    const stressMPa = Math.abs(mSignedNmm) / wLocal;
+
+    if (i > 0) {
+      const dy = Z / steps;
+      const newTheta = theta + 0.5 * (prevCurvature + curvature) * dy;
+      vRel += 0.5 * (prevTheta + newTheta) * dy;
+      theta = newTheta;
+    }
+    prevCurvature = curvature;
+    prevTheta = theta;
+
+    if (i === steps) {
+      headAngleRad = theta;
+    }
+
+    profile.push({
+      yMm: y,
+      yNorm: y / Z,
+      deflectionMm: effectiveDeltaMm + vRel,
+      stressMPa,
+      inTaperZone,
+    });
+  }
+
+  const endResidual = profile[profile.length - 1]?.deflectionMm ?? 0;
+  for (const pt of profile) {
+    pt.deflectionMm -= endResidual * pt.yNorm * pt.yNorm;
+  }
+
+  const headAngleDeg = (Math.abs(headAngleRad) * 180) / Math.PI;
+  const utilizationPct = sigmaAdmMPa > 0 ? (nowRes.sigMax / sigmaAdmMPa) * 100 : 999;
+  const actualSafetyFactor = nowRes.sigMax > 0.01 ? rp02NozzleAtTemp / nowRes.sigMax : 99;
+
+  const hasLeakFailure =
+    leakAnalysis &&
+    (leakAnalysis.leakStatus === 'leak' ||
+      leakAnalysis.leakStatus === 'seepage' ||
+      leakAnalysis.leakStatus === 'radial_blowout' ||
+      leakAnalysis.leakStatus === 'overtorque');
+
+  let status: LzBendingResult['status'] = 'conforme';
+  let statusLabel = '● Conforme';
+  if (invalidGeometry || lzStatus === 'impossible' || nowRes.sigMax > sigmaAdmMPa || hasLeakFailure) {
+    status = 'non_conforme';
+    if (invalidGeometry) {
+      statusLabel = '✖ Géométrie Ø invalide';
+    } else if (leakAnalysis?.leakStatus === 'leak' || leakAnalysis?.leakStatus === 'seepage') {
+      statusLabel = '✖ Fuite plastique joint';
+    } else if (leakAnalysis?.leakStatus === 'radial_blowout') {
+      statusLabel = '✖ Jeu ≥ portée joint';
+    } else if (leakAnalysis?.leakStatus === 'overtorque') {
+      statusLabel = '✖ Sur-serrage écrou';
+    } else if (lzStatus === 'impossible') {
+      statusLabel = '✖ L/Z ≥ 3 (Passer 2 parties)';
+    } else {
+      statusLabel = '✖ Dépassement σ_adm';
+    }
+  } else if (
+    utilizationPct > 85 ||
+    (!isTwoPart && lzRatio > 2.6) ||
+    leakAnalysis?.leakStatus === 'tight_margin'
+  ) {
+    status = 'limite';
+    statusLabel =
+      leakAnalysis?.leakStatus === 'tight_margin'
+        ? '▲ Marge étanchéité juste'
+        : '▲ Marge réduite';
+  }
+
+  return {
+    lzRatio,
+    lzStatus,
+    lzStatusLabel,
+    lzExplanation,
+    invalidGeometry,
+    geometryWarning,
+    alphaManifoldMicroPerK,
+    effectiveAsmTempC,
+    deltaBaseMm,
+    effectiveDeltaMm,
+    slipAtJointMm,
+    deltaColdMm,
+    deltaHotMm,
+    competitorHotDeltaMm,
+    dExtLowerMm: dExtLower,
+    dExtUpperMm: dExtUpper,
+    tipBoreDiamMm: tipBore,
+    splitYNorm,
+    splitHeightMm,
+    iBodyMm4,
+    iUpperMm4,
+    iTaperAvgMm4,
+    iContactMm4,
+    iEquivalentMm4,
+    stiffnessNPerMm: nowRes.stiffnessNPerMm,
+    eNozzleGPa: nowRes.eLowerGPa,
+    rp02NozzleAtTemp,
+    sigmaAdmMPa,
+    lateralForceN: nowRes.forceN,
+    momentBaseNm: nowRes.mBaseNm,
+    momentTaperNm: nowRes.mTaperNm,
+    momentHeadNm: nowRes.mHeadNm,
+    sigmaBaseMPa: nowRes.sigBase,
+    sigmaTaperMPa: nowRes.sigTaper,
+    sigmaHeadMPa: nowRes.sigHead,
+    sigmaMaxMPa: nowRes.sigMax,
+    criticalLocation: nowRes.criticalLocation,
+    contactBearingPressureMPa,
+    headAngleDeg,
+    utilizationPct,
+    actualSafetyFactor,
+    runipsysPeakStressMPa,
+    competitorHotStressMPa,
+    stressReductionPct,
+    clearanceMm,
+    clearanceUsedPct,
+    clearanceRemainingMm,
+    recommendedMinClearanceMm,
+    nutTorqueResult,
+    leakAnalysis,
+    status,
+    statusLabel,
+    profile,
+  };
+}
+

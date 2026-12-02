@@ -82,6 +82,21 @@ export const DEFAULT_APPS: LauncherAppItem[] = [
     createdAt: '2026-01-10T09:09:00.000Z',
   },
   {
+    id: 'app-lz-bending',
+    title: 'L/Z & Flexion par Dilatation',
+    subtitle: 'Ratio L/Z (< 3 RUNIPSYS) & Simulateur RDM 0–400 °C',
+    description:
+      'Validation L/Z (demi-dilatation ~125 °C vs montage froid < 2) et simulateur RDM style SolidWorks : flexion buse creuse (Øe/Øi, cylindre contact Øc) imposée par dilatation distributeur.',
+    category: 'Calcul',
+    icon: 'activity',
+    accentColor: '#0284C7',
+    isBuiltin: true,
+    builtinRoute: 'lz-bending',
+    pinned: true,
+    kind: 'builtin',
+    createdAt: '2026-01-10T09:09:15.000Z',
+  },
+  {
     id: 'app-safety-stock',
     title: 'Stock de Sécurité Client',
     subtitle: 'Cycle (s), 1×8 / 2×8 / 3×8, 5–7 j/sem & délai 12 000 pcs',
@@ -113,10 +128,10 @@ export const DEFAULT_APPS: LauncherAppItem[] = [
   },
   {
     id: 'app-operations',
-    title: 'Ordonnancement, Jumeau & Flux',
-    subtitle: 'Trello atelier, jumeau numérique, logistique & KPI',
+    title: 'Ordonnancement, Jumeau Entreprise & Simu.',
+    subtitle: 'Jumeau Entreprise (Flux) PPTX, Simulateur Injection, Trello & KPI',
     description:
-      'Tableau paramétrable type Trello (Devis → Étude → Usinage → Livraison), suivi de jalons, jumeau numérique thermique/atelier, fabrication pièce par pièce, stock, transports et KPI.',
+      'Jumeau numérique de l’entreprise (flux Europe/Chine, curseurs temps réel, dessin isométrique & export PPTX modifiable), tableau type Trello, simulateur injection produit et 16 KPI R-Project.',
     category: 'Gestion',
     icon: 'cpu',
     accentColor: '#7C3AED',

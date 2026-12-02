@@ -9,6 +9,7 @@ import {
   Cpu,
   FileText,
   Flag,
+  GitBranch,
   Layers,
   PackageCheck,
   Plus,
@@ -24,6 +25,7 @@ import {
 import digitalTwinImg from '../assets/images/digital_twin_manifold_1795808512031.jpg';
 import logisticsFlowImg from '../assets/images/logistics_flow_factory_1795808512591.jpg';
 import { PRODUCT_FAMILY_VISUALS } from '../data/defaultOperations';
+import { FluxSchemaView } from './FluxSchemaView';
 import type {
   OpsBoardColumn,
   OpsDataFlowDocs,
@@ -46,7 +48,7 @@ interface OperationsHubViewProps {
   onResetState: () => void;
 }
 
-type HubTab = 'board' | 'milestones' | 'twin' | 'logistics' | 'kpis';
+type HubTab = 'board' | 'flux_ppt' | 'milestones' | 'twin' | 'logistics' | 'kpis';
 
 const PART_STAGES: { id: PartStage; label: string; colorClass: string }[] = [
   { id: 'to_machine', label: 'À usiner', colorClass: 'bg-slate-200 text-slate-800' },
@@ -135,6 +137,7 @@ export function OperationsHubView({
 
   // Custom KPI add form
   const [newKpiLabel, setNewKpiLabel] = useState('');
+  const [newKpiCat, setNewKpiCat] = useState<NonNullable<OpsKpiConfig['category']>>('Production & OTD');
   const [newKpiVal, setNewKpiVal] = useState('92');
   const [newKpiTarget, setNewKpiTarget] = useState('95');
   const [newKpiUnit, setNewKpiUnit] = useState('%');
@@ -159,8 +162,8 @@ export function OperationsHubView({
   const detailProject =
     state.projects.find((p) => p.id === detailProjectId) ?? null;
 
-  // Auto-computed KPIs
-  const computedKpiValues = useMemo(() => {
+  // Auto-computed 16 R-Project & Supply Chain KPIs
+  const computedKpiValues = useMemo<Record<NonNullable<OpsKpiConfig['autoKey']>, number>>(() => {
     const allMilestones = state.projects.flatMap((p) => p.milestones);
     const doneMilestones = allMilestones.filter((m) => m.status === 'done').length;
     const lateMilestones = allMilestones.filter((m) => m.status === 'late').length;
@@ -178,8 +181,12 @@ export function OperationsHubView({
       ? (readyParts / state.parts.length) * 100
       : 100;
 
-    const okStock = state.stock.filter((s) => s.qty > s.minQty).length;
+    const lowStock = state.stock.filter((s) => s.qty <= s.minQty).length;
+    const okStock = state.stock.length - lowStock;
     const stockOkPct = state.stock.length ? (okStock / state.stock.length) * 100 : 100;
+    const shortageRatePct = state.stock.length
+      ? (lowStock / state.stock.length) * 100
+      : 0;
 
     const leadDays = state.projects.map((p) => {
       const start = new Date(p.startDate).getTime();
@@ -192,6 +199,52 @@ export function OperationsHubView({
 
     const pipelineEur = state.projects.reduce((acc, p) => acc + p.valueEur, 0) / 1000;
 
+    const pointsStudy = state.projects
+      .filter(
+        (p) =>
+          p.columnId === 'col-quote' ||
+          p.columnId === 'col-study' ||
+          p.columnId === 'col-cad'
+      )
+      .reduce((acc, p) => acc + p.nozzleCount, 0);
+
+    const pointsLaunched = state.projects
+      .filter((p) => p.columnId === 'col-mfg' || p.columnId === 'col-asm')
+      .reduce((acc, p) => acc + p.nozzleCount, 0);
+
+    const pointsToShip = state.projects
+      .filter((p) => p.dataFlow.deliveryStatus !== 'delivered')
+      .reduce((acc, p) => acc + p.nozzleCount, 0);
+
+    const avgNozzles = state.projects.length
+      ? state.projects.reduce((acc, p) => acc + p.nozzleCount, 0) / state.projects.length
+      : 6;
+    const beStudyHoursAvg = 11.5 + avgNozzles * 1.15;
+    const beLoadPct = Math.min(130, Math.round((pointsStudy / 22) * 100));
+
+    const clientIndicesAvg = state.projects.length
+      ? state.projects.reduce((acc, p) => {
+          if (p.dataFlow.cadStatus === 'review') return acc + 1.8;
+          if (p.dataFlow.cadStatus === 'released') return acc + 1.1;
+          return acc + 0.8;
+        }, 0) / state.projects.length
+      : 1.2;
+
+    const preBomReady = state.projects.filter(
+      (p) => p.dataFlow.bomStatus === 'released' || p.dataFlow.cadStatus !== 'pending'
+    ).length;
+    const prebomRatePct = state.projects.length
+      ? (preBomReady / state.projects.length) * 100
+      : 75;
+
+    const chinaItems =
+      state.stock.filter((s) => /chine|suzhou|yudo/i.test(`${s.location} ${s.name}`)).length +
+      state.shipments.filter((s) => /chine|suzhou|portugal|italie/i.test(`${s.carrier} ${s.destination}`)).length;
+    const chinaDenom = Math.max(1, state.stock.length + state.shipments.length);
+    const chinaMixPct = Math.min(100, Math.max(25, Math.round((chinaItems / chinaDenom) * 100) + 20));
+
+    const fncRatePct = Number((1.2 + lateMilestones * 0.4).toFixed(1));
+
     return {
       otd: otdPct,
       lead_time: avgLeadDays,
@@ -199,6 +252,16 @@ export function OperationsHubView({
       parts_ready: partsReadyPct,
       stock_ok: stockOkPct,
       pipeline_eur: pipelineEur,
+      points_study: pointsStudy,
+      points_launched: pointsLaunched,
+      points_to_ship: pointsToShip,
+      be_study_hours_avg: beStudyHoursAvg,
+      be_load_pct: beLoadPct,
+      client_indices_avg: clientIndicesAvg,
+      prebom_rate_pct: prebomRatePct,
+      shortage_rate_pct: shortageRatePct,
+      china_mix_pct: chinaMixPct,
+      fnc_rate_pct: fncRatePct,
     };
   }, [state]);
 
@@ -497,6 +560,7 @@ export function OperationsHubView({
     const kpi: OpsKpiConfig = {
       id: `kpi-${Date.now()}`,
       label: newKpiLabel.trim(),
+      category: newKpiCat,
       unit: newKpiUnit.trim() || '%',
       target: parseFloat(newKpiTarget) || 95,
       higherIsBetter: true,
@@ -531,15 +595,15 @@ export function OperationsHubView({
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="space-y-1.5">
               <p className="text-xs font-semibold text-sky-400">
-                Pilotage Global RUNIPSYS · Flux Données, Ordonnancement, Jumeau Numérique &amp; Logistique
+                Pilotage Global RUNIPSYS · Jumeau Entreprise (Flux), Ordonnancement, Simulateur Injection &amp; KPI
               </p>
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-                Ordonnancement, Jumeau &amp; Flux Atelier
+                Ordonnancement, Jumeau Entreprise &amp; Simulateur Injection
               </h1>
               <p className="text-sm text-slate-300 max-w-2xl leading-relaxed">
-                Pilotez chaque affaire de la demande de devis jusqu’à la livraison client :
-                tableau Kanban paramétrable type Trello, jalons, jumeau numérique thermique,
-                fabrication pièce par pièce, stocks et transports.
+                Pilotez chaque affaire de la commande au BL client : tableau Kanban paramétrable,
+                jumeau numérique de l’entreprise (curseurs flux Europe/Chine &amp; PPTX), simulateur injection produit,
+                fabrication pièce par pièce, stocks et 16 KPI R-Project.
               </p>
             </div>
           </div>
@@ -593,8 +657,9 @@ export function OperationsHubView({
           {(
             [
               { id: 'board', label: 'Tableau Flux (Trello)', icon: Layers },
+              { id: 'flux_ppt', label: 'Jumeau Entreprise (Flux)', icon: GitBranch },
               { id: 'milestones', label: 'Jalons & Ordo', icon: Flag },
-              { id: 'twin', label: 'Jumeau Numérique', icon: Cpu },
+              { id: 'twin', label: 'Simulateur Injection', icon: Cpu },
               { id: 'logistics', label: 'Logistique & Pièces', icon: Truck },
               { id: 'kpis', label: 'KPI & Paramétrage', icon: BarChart3 },
             ] as const
@@ -970,7 +1035,7 @@ export function OperationsHubView({
                                     }}
                                     className="px-2 py-1 text-[11px] font-bold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded cursor-pointer"
                                   >
-                                    Jumeau
+                                    Simu. Injection
                                   </button>
                                   <button
                                     type="button"
@@ -1154,7 +1219,7 @@ export function OperationsHubView({
         </div>
       )}
 
-      {/* TAB 3: DIGITAL TWIN (PRODUCT + FACTORY FLOW) */}
+      {/* TAB 3: SIMULATEUR INJECTION (PRODUCT + FACTORY FLOW) */}
       {activeTab === 'twin' && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -1162,7 +1227,7 @@ export function OperationsHubView({
             <div className="lg:col-span-5 bg-white border border-slate-300 rounded-xl p-5 space-y-5">
               <div>
                 <label className="block text-xs font-bold text-slate-900 mb-1.5">
-                  Affaire jumeau numérique active
+                  Affaire Simulateur Injection active
                 </label>
                 <select
                   value={selectedProject?.id ?? ''}
@@ -1376,7 +1441,7 @@ export function OperationsHubView({
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <p className="text-xs font-semibold text-sky-400">
-                        Jumeau Numérique Produit ·{' '}
+                        Simulateur Injection Produit ·{' '}
                         {PRODUCT_FAMILY_VISUALS[selectedProject.productFamily].label}
                       </p>
                       <h2 className="text-lg font-bold text-white">
@@ -1506,7 +1571,7 @@ export function OperationsHubView({
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-extrabold text-slate-950 inline-flex items-center gap-2">
                     <Activity className="w-4 h-4 text-sky-700" />
-                    Jumeau Numérique Flux Atelier (Temps Réel)
+                    État Flux Atelier (Temps Réel)
                   </h3>
                   <span className="text-xs font-mono text-slate-600">
                     Synchronisé avec le tableau &amp; la logistique
@@ -1919,95 +1984,143 @@ export function OperationsHubView({
         </div>
       )}
 
-      {/* TAB 5: CONFIGURABLE KPIs */}
+      {/* TAB 5: CONFIGURABLE KPIs (GROUPED BY R-PROJECT CATEGORY) */}
       {activeTab === 'kpis' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-            {state.kpis.map((kpi) => {
-              const current =
-                kpi.isAutoComputed && kpi.autoKey
-                  ? computedKpiValues[kpi.autoKey]
-                  : kpi.customValue ?? 0;
-              const isOk = kpi.higherIsBetter
-                ? current >= kpi.target
-                : current <= kpi.target;
-              const ratioPct = kpi.higherIsBetter
-                ? Math.min(100, Math.round((current / Math.max(1, kpi.target)) * 100))
-                : Math.min(100, Math.round((kpi.target / Math.max(1, current)) * 100));
-
-              return (
-                <div
-                  key={kpi.id}
-                  className="bg-white border border-slate-300 rounded-xl p-5 space-y-3.5"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-xs font-bold text-slate-700">{kpi.label}</p>
-                      <p className="text-3xl font-extrabold font-mono tabular-nums text-slate-950 mt-1">
-                        {current.toFixed(kpi.unit === 'k€' ? 1 : 0)} {kpi.unit}
-                      </p>
-                    </div>
-                    <span
-                      className={`inline-flex items-center gap-1 text-xs font-extrabold ${
-                        isOk ? 'text-emerald-700' : 'text-amber-700'
-                      }`}
-                    >
-                      {isOk ? (
-                        <>
-                          <CheckCircle2 className="w-4 h-4" />
-                          Atteint
-                        </>
-                      ) : (
-                        <>
-                          <PackageCheck className="w-4 h-4" />
-                          Vigilance
-                        </>
-                      )}
-                    </span>
-                  </div>
-
-                  <div className="h-2 bg-slate-200 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full ${isOk ? 'bg-emerald-600' : 'bg-amber-600'}`}
-                      style={{ width: `${ratioPct}%` }}
-                    />
-                  </div>
-
-                  <div className="pt-2 border-t border-slate-200 flex items-center justify-between gap-3 text-xs">
-                    <label className="flex items-center gap-2 font-semibold text-slate-700">
-                      <span>Cible :</span>
-                      <input
-                        type="number"
-                        value={kpi.target}
-                        onChange={(e) =>
-                          handleUpdateKpiTarget(kpi.id, parseFloat(e.target.value) || 0)
-                        }
-                        className="w-20 px-2 py-1 text-xs font-mono font-bold text-slate-950 bg-slate-50 border border-slate-300 rounded"
-                      />
-                      <span>{kpi.unit}</span>
-                    </label>
-
-                    {!kpi.isAutoComputed && (
-                      <label className="flex items-center gap-1.5 font-semibold text-slate-700">
-                        <span>Val :</span>
-                        <input
-                          type="number"
-                          value={kpi.customValue ?? 0}
-                          onChange={(e) =>
-                            handleUpdateKpiCustomVal(
-                              kpi.id,
-                              parseFloat(e.target.value) || 0
-                            )
-                          }
-                          className="w-16 px-2 py-1 text-xs font-mono font-bold text-slate-950 bg-slate-50 border border-slate-300 rounded"
-                        />
-                      </label>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+          {/* Top KPI Summary Bar */}
+          <div className="bg-white border border-slate-300 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm sm:text-base font-extrabold text-slate-950">
+                Tableau de Bord KPI R-Project &amp; Supply Chain ({state.kpis.length} indicateurs)
+              </h2>
+              <p className="text-xs text-slate-600">
+                Indicateurs calculés automatiquement depuis vos dossiers, BE, Prénomenclature, Stock Chine/EU, Ordo et OTD — cibles 100 % paramétrables.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('flux_ppt')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg cursor-pointer"
+            >
+              <GitBranch className="w-3.5 h-3.5" />
+              <span>Simuler dans Jumeau Entreprise (Flux)</span>
+            </button>
           </div>
+
+          {(
+            ['Commerce', 'BE & Études', 'Supply Chain', 'Production & OTD'] as const
+          ).map((cat) => {
+            const catKpis = state.kpis.filter(
+              (k) => (k.category ?? 'Production & OTD') === cat
+            );
+            if (catKpis.length === 0) return null;
+            return (
+              <section key={cat} className="space-y-3">
+                <div className="flex items-center justify-between border-b border-slate-300 pb-1.5">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                    {cat} ({catKpis.length} KPI)
+                  </h3>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+                  {catKpis.map((kpi) => {
+                    const current =
+                      kpi.isAutoComputed && kpi.autoKey
+                        ? computedKpiValues[kpi.autoKey] ?? 0
+                        : kpi.customValue ?? 0;
+                    const isOk = kpi.higherIsBetter
+                      ? current >= kpi.target
+                      : current <= kpi.target;
+                    const ratioPct = kpi.higherIsBetter
+                      ? Math.min(100, Math.round((current / Math.max(0.1, kpi.target)) * 100))
+                      : Math.min(100, Math.round((kpi.target / Math.max(0.1, current)) * 100));
+                    const decimals =
+                      kpi.unit === 'k€' ||
+                      kpi.unit === 'ind.' ||
+                      kpi.unit === 'h' ||
+                      kpi.autoKey === 'fnc_rate_pct'
+                        ? 1
+                        : 0;
+
+                    return (
+                      <div
+                        key={kpi.id}
+                        className="bg-white border border-slate-300 rounded-xl p-4 space-y-3"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-slate-700 leading-snug">
+                              {kpi.label}
+                            </p>
+                            <p className="text-2xl font-extrabold font-mono tabular-nums text-slate-950 mt-1">
+                              {current.toFixed(decimals)} {kpi.unit}
+                            </p>
+                          </div>
+                          <span
+                            className={`inline-flex items-center gap-1 text-[11px] font-extrabold shrink-0 ${
+                              isOk ? 'text-emerald-700' : 'text-amber-700'
+                            }`}
+                          >
+                            {isOk ? (
+                              <>
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                Atteint
+                              </>
+                            ) : (
+                              <>
+                                <PackageCheck className="w-3.5 h-3.5" />
+                                Vigilance
+                              </>
+                            )}
+                          </span>
+                        </div>
+
+                        <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full ${isOk ? 'bg-emerald-600' : 'bg-amber-600'}`}
+                            style={{ width: `${ratioPct}%` }}
+                          />
+                        </div>
+
+                        <div className="pt-2 border-t border-slate-200 flex items-center justify-between gap-2 text-xs">
+                          <label className="flex items-center gap-1.5 font-semibold text-slate-700">
+                            <span>Cible :</span>
+                            <input
+                              type="number"
+                              step={decimals === 1 ? '0.1' : '1'}
+                              value={kpi.target}
+                              onChange={(e) =>
+                                handleUpdateKpiTarget(kpi.id, parseFloat(e.target.value) || 0)
+                              }
+                              className="w-16 px-2 py-1 text-xs font-mono font-bold text-slate-950 bg-slate-50 border border-slate-300 rounded"
+                            />
+                            <span>{kpi.unit}</span>
+                          </label>
+
+                          {!kpi.isAutoComputed && (
+                            <label className="flex items-center gap-1 font-semibold text-slate-700">
+                              <span>Val :</span>
+                              <input
+                                type="number"
+                                step={decimals === 1 ? '0.1' : '1'}
+                                value={kpi.customValue ?? 0}
+                                onChange={(e) =>
+                                  handleUpdateKpiCustomVal(
+                                    kpi.id,
+                                    parseFloat(e.target.value) || 0
+                                  )
+                                }
+                                className="w-14 px-2 py-1 text-xs font-mono font-bold text-slate-950 bg-slate-50 border border-slate-300 rounded"
+                              />
+                            </label>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
 
           {/* Add Custom KPI */}
           <form
@@ -2028,13 +2141,30 @@ export function OperationsHubView({
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-800 mb-1">
+                Catégorie
+              </label>
+              <select
+                value={newKpiCat}
+                onChange={(e) =>
+                  setNewKpiCat(e.target.value as NonNullable<OpsKpiConfig['category']>)
+                }
+                className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white font-semibold"
+              >
+                <option value="Commerce">Commerce</option>
+                <option value="BE & Études">BE &amp; Études</option>
+                <option value="Supply Chain">Supply Chain</option>
+                <option value="Production & OTD">Production &amp; OTD</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-800 mb-1">
                 Valeur
               </label>
               <input
                 type="number"
                 value={newKpiVal}
                 onChange={(e) => setNewKpiVal(e.target.value)}
-                className="w-24 px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                className="w-20 px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
               />
             </div>
             <div>
@@ -2045,7 +2175,7 @@ export function OperationsHubView({
                 type="number"
                 value={newKpiTarget}
                 onChange={(e) => setNewKpiTarget(e.target.value)}
-                className="w-24 px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                className="w-20 px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
               />
             </div>
             <div>
@@ -2056,7 +2186,7 @@ export function OperationsHubView({
                 type="text"
                 value={newKpiUnit}
                 onChange={(e) => setNewKpiUnit(e.target.value)}
-                className="w-20 px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                className="w-16 px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
               />
             </div>
             <button
@@ -2067,6 +2197,16 @@ export function OperationsHubView({
             </button>
           </form>
         </div>
+      )}
+
+      {/* TAB 6: INTERACTIVE EU / CHINA FLUX SCHEMA & MODIFIABLE PPTX EXPORT */}
+      {activeTab === 'flux_ppt' && (
+        <FluxSchemaView
+          opsState={state}
+          selectedProjectId={selectedProjectId}
+          onSelectProjectId={setSelectedProjectId}
+          onNavigateHubTab={(tab) => setActiveTab(tab)}
+        />
       )}
 
       {/* NEW PROJECT MODAL */}

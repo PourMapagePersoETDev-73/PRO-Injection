@@ -40,6 +40,7 @@ interface LauncherViewProps {
   onOpenThermoBar: () => void;
   onOpenTorque: () => void;
   onOpenBending: () => void;
+  onOpenLzBending: () => void;
   onOpenSafetyStock: () => void;
   onOpenAddApp: () => void;
   onEditApp: (app: LauncherAppItem) => void;
@@ -71,6 +72,7 @@ const APP_CARD_ILLUSTRATIONS: Record<string, { src: string; fit: 'cover' | 'cont
   thermobar: { src: thermalGaugeImg, fit: 'cover' },
   torque: { src: PRODUCT_FAMILIES[1].realisticImageUrl, fit: 'cover' },
   bending: { src: PRODUCT_FAMILIES[4].realisticImageUrl, fit: 'cover' },
+  'lz-bending': { src: thermalGaugeImg, fit: 'cover' },
   'safety-stock': { src: logisticsFlowImg, fit: 'cover' },
   'modeler-3d': {
     src: PRODUCT_FAMILIES[3].realisticImageUrl,
@@ -96,6 +98,7 @@ export function LauncherView({
   onOpenThermoBar,
   onOpenTorque,
   onOpenBending,
+  onOpenLzBending,
   onOpenSafetyStock,
   onOpenAddApp,
   onEditApp,
@@ -193,6 +196,13 @@ export function LauncherView({
                 className="px-3.5 py-2 text-xs font-bold text-indigo-200 bg-slate-800 hover:bg-slate-700 border border-indigo-600/70 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Flexion Tube Øi/Øe →
+              </button>
+              <button
+                type="button"
+                onClick={onOpenLzBending}
+                className="px-3.5 py-2 text-xs font-bold text-cyan-200 bg-slate-800 hover:bg-slate-700 border border-cyan-500/70 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                L/Z &amp; Flexion ΔL →
               </button>
               <button
                 type="button"

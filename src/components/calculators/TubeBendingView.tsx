@@ -12,6 +12,7 @@ interface TubeBendingViewProps {
   onSendToDilatation?: (tempFinalC: number, lengthMm: number, label: string) => void;
   onOpenThermoBar?: () => void;
   onOpenTorque?: () => void;
+  onOpenLzBending?: () => void;
 }
 
 const CHART_CURVE_MAT_IDS = [
@@ -27,6 +28,7 @@ export function TubeBendingView({
   onSendToDilatation,
   onOpenThermoBar,
   onOpenTorque,
+  onOpenLzBending,
 }: TubeBendingViewProps) {
   const [selectedMatId, setSelectedMatId] = useState<string>('acier_1_2312');
   const [dExtMm, setDExtMm] = useState<number>(42);
@@ -218,6 +220,15 @@ export function TubeBendingView({
               >
                 <Gauge className="w-3.5 h-3.5 text-blue-600" />
                 <span>ThermoBar</span>
+              </button>
+            )}
+            {onOpenLzBending && (
+              <button
+                type="button"
+                onClick={onOpenLzBending}
+                className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-sky-900 bg-sky-50 hover:bg-sky-100 border border-sky-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <span>L/Z &amp; ΔL</span>
               </button>
             )}
             {onOpenTorque && (
