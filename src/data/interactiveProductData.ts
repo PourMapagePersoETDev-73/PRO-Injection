@@ -1,5 +1,5 @@
 import runipsysBimaterialImg from '../assets/images/runipsys_bimaterial_realiste_1795809541841.jpg';
-import runipsysLateralImg from '../assets/images/runipsys_lateral_clean_realiste_1795810817426.jpg';
+import runipsysLateralImg from '../assets/images/runipsys_lateral_fixed_1796202419622.jpg';
 import runipsysModulflowImg from '../assets/images/runipsys_modulflow_realiste_1795809538585.jpg';
 import runipsysOptimaxImg from '../assets/images/runipsys_optimax_realiste_1795809539606.jpg';
 import runipsysRunflowImg from '../assets/images/runipsys_runflow_realiste_1795810816865.jpg';
