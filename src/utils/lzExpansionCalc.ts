@@ -17,7 +17,7 @@ export interface TwoPartNozzleInput {
   engagementMm: number; // Longueur filetée en prise
   muThread: number; // Frottement filets
   muHead: number; // Frottement face d'appui écrou
-  radialClearanceMm: number; // Jeu radial de glissement (mm)
+  radialClearanceMm: number; // Jeu radial entre les 2 parties (-0.6 frettage .. +1.5 mm jeu large)
   appliedTorqueNm: number; // Couple de serrage appliqué sur l'écrou (N·m)
   meltPressureBar: number; // Pression plastique interne dans le canal (ex: 1200 bar)
 }
@@ -40,6 +40,18 @@ export interface TwoPartLeakResult {
   nominalSealLandMm: number;
   remainingSealLandMm: number;
   radialSlipMm: number;
+
+  // Clearance & shrink-fit (frettage) mechanics
+  radialClearanceInputMm: number;
+  isFretted: boolean;
+  interferenceMm: number;
+  shrinkFitPressureMPa: number;
+  shrinkFitSealBonusMPa: number;
+  shrinkFitAxialRetentionN: number;
+  frettingPlasticWarning: boolean;
+  effectiveContactPressureMPa: number;
+  leakFlowCm3PerMin: number;
+  potentialCollarLeakCm3PerMin: number;
 
   torqueArmMm: number;
   fvAssemblyN: number;
@@ -67,6 +79,21 @@ export interface TwoPartLeakResult {
   leakStatus: TwoPartLeakStatus;
   leakStatusLabel: string;
   leakExplanation: string;
+}
+
+export interface ClearanceSweepPoint {
+  clearanceMm: number;
+  label: string;
+  regime: 'frettage' | 'serre_leger' | 'jeu_fin' | 'jeu_moyen' | 'jeu_large';
+  leakFlowCm3PerMin: number;
+  potentialLeakCm3PerMin: number;
+  effectiveSealPressureMPa: number;
+  requiredSealPressureMPa: number;
+  torqueMinSealNm: number;
+  sigmaMaxMPa: number;
+  remainingSealLandMm: number;
+  leakStatus: TwoPartLeakStatus;
+  leakStatusLabel: string;
 }
 
 export interface LzBendingInput {
@@ -230,8 +257,10 @@ export function evaluateLzBending(input: LzBendingInput): LzBendingResult {
   const deltaHotMm = deltaAtTemp(input.hotRefTempC, effectiveAsmTempC);
   const competitorHotDeltaMm = deltaAtTemp(input.hotRefTempC, input.coldRefTempC);
 
-  // Two-part clearance absorption
-  const clearanceMm = isTwoPart ? Math.max(0, input.twoPart!.radialClearanceMm) : 0;
+  // Two-part clearance / frettage (negative = shrink-fit interference, positive = radial clearance)
+  const rawClearanceMm = isTwoPart ? input.twoPart!.radialClearanceMm : 0;
+  const isFretted = isTwoPart && rawClearanceMm < -0.001;
+  const clearanceMm = isTwoPart ? Math.max(0, rawClearanceMm) : 0;
   const applyClearance = (d: number) => {
     if (!isTwoPart || clearanceMm <= 0) return d;
     const absD = Math.abs(d);
@@ -243,7 +272,7 @@ export function evaluateLzBending(input: LzBendingInput): LzBendingResult {
   const recommendedMinClearanceMm = Math.max(Math.abs(deltaColdMm), Math.abs(deltaHotMm));
   const clearanceUsedPct =
     clearanceMm > 0 ? (Math.abs(deltaBaseMm) / clearanceMm) * 100 : Math.abs(deltaBaseMm) > 0 ? 999 : 0;
-  const clearanceRemainingMm = clearanceMm - Math.abs(deltaBaseMm);
+  const clearanceRemainingMm = isFretted ? rawClearanceMm : clearanceMm - Math.abs(deltaBaseMm);
 
   // Nut thread torque evaluation (if two-part)
   const nutTorqueResult: ThreadTorqueResult | null =
@@ -270,9 +299,15 @@ export function evaluateLzBending(input: LzBendingInput): LzBendingResult {
     'Ratio inférieur ou égal à 2,0 : passe en montage standard à froid comme en demi-dilatation RUNIPSYS.';
 
   if (isTwoPart) {
-    if (clearanceRemainingMm >= -0.005) {
+    if (isFretted) {
+      lzStatus =
+        lzRatio >= 3.0 ? 'impossible' : lzRatio > 2.0 ? 'runipsys_half_ok' : 'standard_ok';
+      lzStatusLabel = `Fretté (${rawClearanceMm.toFixed(2)} mm) — Glissement bloqué (L/Z = ${lzRatio.toFixed(2)})`;
+      lzExplanation =
+        'L’emmanchement serré (frettage) supprime tout jeu radial : étanchéité maximale au joint, mais la buse ne peut plus glisser et reprend 100 % de la flexion L/Z.';
+    } else if (clearanceRemainingMm >= -0.005) {
       lzStatus = 'two_part_ok';
-      lzStatusLabel = `OK Buse 2 parties + Jeu ${clearanceMm.toFixed(2)} mm (L/Z = ${lzRatio.toFixed(2)})`;
+      lzStatusLabel = `OK Buse 2 parties + Jeu +${clearanceMm.toFixed(2)} mm (L/Z = ${lzRatio.toFixed(2)})`;
       lzExplanation =
         'Le jeu radial intégré sous l’écrou absorbe le déplacement thermique latéral sans brider la buse en flexion.';
     } else {
@@ -427,7 +462,7 @@ export function evaluateLzBending(input: LzBendingInput): LzBendingResult {
       ? ((competitorHotStressMPa - runipsysPeakStressMPa) / competitorHotStressMPa) * 100
       : 0;
 
-  // --- TWO-PART SEALING & MELT LEAK PHYSICS (1200 bar @ 300-320 °C) ---
+  // --- TWO-PART SEALING, SHRINK-FIT FRETTING & MELT LEAK PHYSICS (1200 bar @ 300-320 °C) ---
   let leakAnalysis: TwoPartLeakResult | null = null;
   if (isTwoPart && input.twoPart && nutTorqueResult) {
     const tp = input.twoPart;
@@ -435,15 +470,41 @@ export function evaluateLzBending(input: LzBendingInput): LzBendingResult {
     const safeDIntSeal = Math.min(dInt, dSealExtMm - 0.8);
     const nominalSealLandMm = Math.max(0.2, (dSealExtMm - safeDIntSeal) / 2);
     const radialSlipMm = Math.abs(slipAtJointMm);
-    const remainingSealLandMm = Math.max(0, nominalSealLandMm - radialSlipMm);
+    const interferenceMm = tp.radialClearanceMm < 0 ? Math.abs(tp.radialClearanceMm) : 0;
+    const radialClearancePosMm = tp.radialClearanceMm > 0 ? tp.radialClearanceMm : 0;
+
+    // Large positive radial clearance reduces concentric overlap & uniform seal bearing land even before full thermal slip
+    const effectiveSealLossMm =
+      interferenceMm > 0
+        ? 0
+        : Math.max(radialSlipMm, radialClearancePosMm * 0.45);
+    const remainingSealLandMm = Math.max(0, nominalSealLandMm - effectiveSealLossMm);
 
     const sealAreaMm2 =
       remainingSealLandMm > 0
-        ? (Math.PI / 4) * (dSealExtMm * dSealExtMm - safeDIntSeal * safeDIntSeal)
+        ? (Math.PI / 4) * (dSealExtMm * dSealExtMm - safeDIntSeal * safeDIntSeal) *
+          Math.min(1, remainingSealLandMm / nominalSealLandMm + 0.15)
         : 0.01;
     const sealModulusMm3 =
       (Math.PI / 32) *
       ((Math.pow(dSealExtMm, 4) - Math.pow(safeDIntSeal, 4)) / dSealExtMm);
+
+    // Shrink-fit (Frettage) Lamé contact pressure & axial retention when radialClearanceMm < 0
+    const rRatio = safeDIntSeal / dSealExtMm;
+    const rRatio2 = rRatio * rRatio;
+    const eAvgNowMPa = ((nowRes.eLowerGPa + nowRes.eUpperGPa) / 2) * 1000;
+    const pLameRawMPa =
+      interferenceMm > 0
+        ? eAvgNowMPa * (interferenceMm / dSealExtMm) * ((1 - rRatio2) / 2)
+        : 0;
+    // Cap contact pressure at elasto-plastic bearing limit (~0.58 * Rp0.2)
+    const pLameMaxMPa = rp02NozzleAtTemp * 0.58 * (1 - rRatio2);
+    const shrinkFitPressureMPa = Math.min(pLameRawMPa, pLameMaxMPa);
+    const frettingPlasticWarning = interferenceMm > 0.15;
+    const fitOverlapLenMm = Math.min(18, Math.max(8, tp.engagementMm * 0.65));
+    const shrinkFitAxialRetentionN =
+      shrinkFitPressureMPa * Math.PI * ((dSealExtMm + safeDIntSeal) / 2) * fitOverlapLenMm * 0.16;
+    const shrinkFitSealBonusMPa = shrinkFitPressureMPa * 0.85;
 
     // Torque -> Clamping Force arm (VDI 2230, N·mm / N)
     const pitchArmMm = 0.159155 * tp.threadPitchMm;
@@ -469,7 +530,6 @@ export function evaluateLzBending(input: LzBendingInput): LzBendingResult {
       nutTorqueResult.stressAreaMm2 * 0.95,
       (Math.PI / 4) * (Math.pow(tp.threadDiameterMm * 1.24, 2) - Math.pow(tp.threadDiameterMm, 2))
     );
-    const eAvgNowMPa = ((nowRes.eLowerGPa + nowRes.eUpperGPa) / 2) * 1000;
     const eNutNowMPa = eNutNow * 1000;
     const axialComplianceJoint =
       lClampMm / (eNutNowMPa * aNutMm2) + lClampMm / (eAvgNowMPa * Math.max(20, sealAreaMm2));
@@ -478,7 +538,7 @@ export function evaluateLzBending(input: LzBendingInput): LzBendingResult {
 
     const fvAtTempN = Math.max(0, fvAssemblyN * eRatio * relaxFactor + deltaFvThermalN);
 
-    // Opening loads at joint: 1200 bar hydrostatic melt pressure + bending moment
+    // Opening loads at joint: hydrostatic melt pressure + bending moment
     const meltPressureBar = Math.max(0, tp.meltPressureBar);
     const meltPressureMPa = meltPressureBar * 0.1;
     const boreAreaMm2 = (Math.PI / 4) * safeDIntSeal * safeDIntSeal;
@@ -491,22 +551,34 @@ export function evaluateLzBending(input: LzBendingInput): LzBendingResult {
     const pContactMeanMPa = (fvAtTempN - meltHydrostaticForceN) / sealAreaMm2;
     const pContactMinMPa = pContactMeanMPa - sigmaBendingJointMPa;
     const pContactMaxMPa = pContactMeanMPa + sigmaBendingJointMPa;
+    const effectiveContactPressureMPa = pContactMinMPa + shrinkFitSealBonusMPa;
 
-    // Melt viscosity + radial land thinning sealing factor (higher at 300-320°C molten state)
+    // Melt viscosity + radial land thinning + collar clearance sealing factor
     const tempMeltFactor =
       input.tempSimC <= 180
         ? 1.05
         : 1.15 + 0.17 * Math.min(1.4, (input.tempSimC - 180) / 140);
     const landThinningFactor =
       remainingSealLandMm > 0.25
-        ? Math.pow(nominalSealLandMm / Math.max(0.4, remainingSealLandMm), 0.32)
-        : 3.0;
-    const mSealFactor = Math.min(2.6, tempMeltFactor * landThinningFactor);
+        ? Math.pow(nominalSealLandMm / Math.max(0.4, remainingSealLandMm), 0.35)
+        : 3.2;
+    // Larger radial clearance (+0.1 -> +1.0 mm) needs slightly higher face seating factor to prevent extrusion into collar
+    const clearanceExtrusionPenalty =
+      interferenceMm > 0
+        ? 0.88
+        : 1 + Math.min(0.42, radialClearancePosMm * 0.32);
+    const mSealFactor = Math.min(2.9, tempMeltFactor * landThinningFactor * clearanceExtrusionPenalty);
     const requiredSealPressureMPa = meltPressureMPa * mSealFactor;
 
-    const fvLiftOffReqN = meltHydrostaticForceN + sealAreaMm2 * sigmaBendingJointMPa;
-    const fvSealReqN =
-      meltHydrostaticForceN + sealAreaMm2 * (sigmaBendingJointMPa + requiredSealPressureMPa);
+    const netAxialSealNeededMPa = Math.max(0, requiredSealPressureMPa - shrinkFitSealBonusMPa);
+    const fvLiftOffReqN = Math.max(
+      0,
+      meltHydrostaticForceN + sealAreaMm2 * Math.max(0, sigmaBendingJointMPa - shrinkFitSealBonusMPa) - shrinkFitAxialRetentionN * 0.35
+    );
+    const fvSealReqN = Math.max(
+      0,
+      meltHydrostaticForceN + sealAreaMm2 * (sigmaBendingJointMPa + netAxialSealNeededMPa) - shrinkFitAxialRetentionN * 0.35
+    );
 
     const fvToAssemblyTorque = (fvTargetN: number) => {
       const fvAsmNeeded = Math.max(0, (fvTargetN - deltaFvThermalN) / (eRatio * relaxFactor));
@@ -522,35 +594,80 @@ export function evaluateLzBending(input: LzBendingInput): LzBendingResult {
     const unclampedForceN = Math.max(0, fvLiftOffReqN - fvAtTempN);
     const leakGapMicrons = (unclampedForceN / axialStiffnessNPerMm) * 1000;
 
+    // Hagen-Poiseuille laminar molten polymer leakage rate through annular/collar clearance (cm3/min)
+    // Q = (W * h^3 * ΔP) / (12 * η * L_path), showing strong h^3 growth from frettage (h≈0) -> 0.1mm -> 1.0mm
+    const etaPaS = input.tempSimC < 180 ? 450 : 85;
+    const deltaPPa = meltPressureMPa * 1e6;
+    const wCircumMm = Math.PI * ((dSealExtMm + safeDIntSeal) / 2);
+    const pathLenMm = Math.max(4, remainingSealLandMm + (interferenceMm > 0 ? fitOverlapLenMm : 5));
+    const computePoiseuilleCm3Min = (gapMm: number) => {
+      if (gapMm <= 0.0005 || deltaPPa <= 0) return 0;
+      const wM = wCircumMm * 1e-3;
+      const hM = gapMm * 1e-3;
+      const lM = pathLenMm * 1e-3;
+      const qM3PerS = (wM * Math.pow(hM, 3) * deltaPPa) / (12 * etaPaS * lM);
+      return Number((qM3PerS * 60 * 1e6).toFixed(2));
+    };
+
+    // Potential collar leakage if melt bypasses axial seal seat (depends directly on radial jeu: frettage ≈ 0, 0.1mm low, 1.0mm huge!)
+    const collarPotentialGapMm =
+      interferenceMm > 0
+        ? Math.max(0.004, 0.018 / (1 + shrinkFitPressureMPa / 35))
+        : Math.max(0.02, radialClearancePosMm * 0.48 + 0.02);
+    const potentialCollarLeakCm3PerMin = computePoiseuilleCm3Min(collarPotentialGapMm);
+
+    let activeLeakGapMm = 0;
+    if (remainingSealLandMm <= 0.35) {
+      activeLeakGapMm = Math.max(0.22, radialClearancePosMm * 0.65);
+    } else if (effectiveContactPressureMPa <= 0) {
+      const axialOpenMm = Math.max(0.015, leakGapMicrons / 1000);
+      activeLeakGapMm =
+        interferenceMm > 0
+          ? axialOpenMm * (1 / (1 + shrinkFitPressureMPa / 50))
+          : axialOpenMm + radialClearancePosMm * 0.45;
+    } else if (effectiveContactPressureMPa < requiredSealPressureMPa) {
+      const deficitRatio =
+        (requiredSealPressureMPa - effectiveContactPressureMPa) /
+        Math.max(1, requiredSealPressureMPa);
+      activeLeakGapMm =
+        interferenceMm > 0
+          ? 0.008 * deficitRatio
+          : (0.018 + radialClearancePosMm * 0.38) * Math.max(0.2, deficitRatio);
+    }
+    const leakFlowCm3PerMin = computePoiseuilleCm3Min(activeLeakGapMm);
+
     const torqueSafetyMarginPct =
       torqueMinSealNm > 0.1
         ? ((appliedTorqueNm - torqueMinSealNm) / torqueMinSealNm) * 100
         : 100;
 
     let leakStatus: TwoPartLeakStatus = 'sealed';
-    let leakStatusLabel = 'ÉTANCHE — Joint validé';
-    let leakExplanation = `Pression de contact minimale (${pContactMinMPa.toFixed(1)} MPa) supérieure au seuil d’étanchéité (${requiredSealPressureMPa.toFixed(1)} MPa) à ${meltPressureBar} bar.`;
+    let leakStatusLabel = interferenceMm > 0 ? 'ÉTANCHE — Fretté + Écrou validé' : 'ÉTANCHE — Joint validé';
+    let leakExplanation =
+      interferenceMm > 0
+        ? `Frettage (${tp.radialClearanceMm.toFixed(2)} mm) ajoute +${shrinkFitSealBonusMPa.toFixed(0)} MPa de serrage radial : pression totale ${effectiveContactPressureMPa.toFixed(1)} MPa ≥ ${requiredSealPressureMPa.toFixed(1)} MPa requis.`
+        : `Pression de contact minimale (${effectiveContactPressureMPa.toFixed(1)} MPa) supérieure au seuil d’étanchéité (${requiredSealPressureMPa.toFixed(1)} MPa) à ${meltPressureBar} bar.`;
 
     if (remainingSealLandMm <= 0.35) {
       leakStatus = 'radial_blowout';
-      leakStatusLabel = 'FUITE RADIALE (Jeu ≥ largeur portée)';
-      leakExplanation = `Le glissement radial (${radialSlipMm.toFixed(2)} mm) consomme quasi toute la paroi d’étanchéité (${nominalSealLandMm.toFixed(2)} mm) : décentrement critique au plan de joint.`;
-    } else if (pContactMinMPa <= 0) {
+      leakStatusLabel = `FUITE RADIALE MASSIVE (≈ ${leakFlowCm3PerMin.toFixed(1)} cm³/min)`;
+      leakExplanation = `Le jeu/glissement (${effectiveSealLossMm.toFixed(2)} mm) consomme quasi toute la portée (${nominalSealLandMm.toFixed(2)} mm) : fort débit Poiseuille (∝ j³).`;
+    } else if (effectiveContactPressureMPa <= 0) {
       leakStatus = 'leak';
-      leakStatusLabel = `FUITE FRANCHE (Ouverture ≈ ${leakGapMicrons.toFixed(1)} µm)`;
-      leakExplanation = `La face tendue du joint décolle sous ${meltPressureBar} bar + flexion : passez le serrage au-dessus de ${torqueMinSealNm.toFixed(0)} N·m.`;
-    } else if (pContactMinMPa < requiredSealPressureMPa) {
+      leakStatusLabel = `FUITE FRANCHE (≈ ${leakFlowCm3PerMin.toFixed(1)} cm³/min · ${leakGapMicrons.toFixed(1)} µm)`;
+      leakExplanation = `Décollement au plan de joint sous ${meltPressureBar} bar + flexion : passez le serrage au-dessus de ${torqueMinSealNm.toFixed(0)} N·m ou réduisez le jeu radial.`;
+    } else if (effectiveContactPressureMPa < requiredSealPressureMPa) {
       leakStatus = 'seepage';
-      leakStatusLabel = 'FUITE / SUINTEMENT PLASTIQUE';
-      leakExplanation = `Pression de contact mini (${pContactMinMPa.toFixed(1)} MPa) insuffisante face à ${meltPressureBar} bar à ${input.tempSimC} °C (seuil ${requiredSealPressureMPa.toFixed(1)} MPa → serrer ≥ ${torqueMinSealNm.toFixed(0)} N·m).`;
+      leakStatusLabel = `SUINTEMENT PLASTIQUE (≈ ${leakFlowCm3PerMin.toFixed(2)} cm³/min)`;
+      leakExplanation = `Pression effective (${effectiveContactPressureMPa.toFixed(1)} MPa) insuffisante face à ${meltPressureBar} bar (seuil ${requiredSealPressureMPa.toFixed(1)} MPa → serrer ≥ ${torqueMinSealNm.toFixed(0)} N·m).`;
     } else if (appliedTorqueNm > torqueMaxVdiNm) {
       leakStatus = 'overtorque';
       leakStatusLabel = 'SUR-SERRAGE (Filetage écrou dépassé)';
       leakExplanation = `Couple appliqué (${appliedTorqueNm.toFixed(0)} N·m) supérieur à la limite VDI 2230 de l’écrou à ${input.tempSimC} °C (${torqueMaxVdiNm.toFixed(0)} N·m) : risque de grippage / rupture filets.`;
-    } else if (pContactMinMPa < requiredSealPressureMPa * 1.15) {
+    } else if (effectiveContactPressureMPa < requiredSealPressureMPa * 1.15) {
       leakStatus = 'tight_margin';
       leakStatusLabel = 'ÉTANCHE — Marge serrage serrée';
-      leakExplanation = `Étanchéité assurée mais marge < 15 % (${pContactMinMPa.toFixed(1)} vs ${requiredSealPressureMPa.toFixed(1)} MPa requis).`;
+      leakExplanation = `Étanchéité assurée mais marge < 15 % (${effectiveContactPressureMPa.toFixed(1)} vs ${requiredSealPressureMPa.toFixed(1)} MPa requis).`;
     }
 
     leakAnalysis = {
@@ -563,6 +680,16 @@ export function evaluateLzBending(input: LzBendingInput): LzBendingResult {
       nominalSealLandMm,
       remainingSealLandMm,
       radialSlipMm,
+      radialClearanceInputMm: tp.radialClearanceMm,
+      isFretted,
+      interferenceMm,
+      shrinkFitPressureMPa,
+      shrinkFitSealBonusMPa,
+      shrinkFitAxialRetentionN,
+      frettingPlasticWarning,
+      effectiveContactPressureMPa,
+      leakFlowCm3PerMin,
+      potentialCollarLeakCm3PerMin,
       torqueArmMm,
       fvAssemblyN,
       deltaFvThermalN,
@@ -738,7 +865,7 @@ export function evaluateLzBending(input: LzBendingInput): LzBendingResult {
     runipsysPeakStressMPa,
     competitorHotStressMPa,
     stressReductionPct,
-    clearanceMm,
+    clearanceMm: isTwoPart ? rawClearanceMm : 0,
     clearanceUsedPct,
     clearanceRemainingMm,
     recommendedMinClearanceMm,
@@ -749,4 +876,47 @@ export function evaluateLzBending(input: LzBendingInput): LzBendingResult {
     profile,
   };
 }
+
+export function evaluateTwoPartClearanceSweep(
+  baseInput: LzBendingInput
+): ClearanceSweepPoint[] {
+  if (!baseInput.twoPart) return [];
+  const points: { mm: number; label: string; regime: ClearanceSweepPoint['regime'] }[] = [
+    { mm: -0.5, label: '-0,50 mm (Frettage fort)', regime: 'frettage' },
+    { mm: -0.2, label: '-0,20 mm (Frettage)', regime: 'frettage' },
+    { mm: -0.05, label: '-0,05 mm (Serré élast.)', regime: 'serre_leger' },
+    { mm: 0.0, label: '0,00 mm (Ajusté H7/h6)', regime: 'jeu_fin' },
+    { mm: 0.1, label: '+0,10 mm (Jeu fin)', regime: 'jeu_fin' },
+    { mm: 0.35, label: '+0,35 mm (Jeu moyen)', regime: 'jeu_moyen' },
+    { mm: 0.6, label: '+0,60 mm (Jeu libre)', regime: 'jeu_large' },
+    { mm: 1.0, label: '+1,00 mm (Jeu très large)', regime: 'jeu_large' },
+  ];
+
+  return points.map((pt) => {
+    const res = evaluateLzBending({
+      ...baseInput,
+      architecture: 'two_part',
+      twoPart: {
+        ...baseInput.twoPart!,
+        radialClearanceMm: pt.mm,
+      },
+    });
+    const la = res.leakAnalysis!;
+    return {
+      clearanceMm: pt.mm,
+      label: pt.label,
+      regime: pt.regime,
+      leakFlowCm3PerMin: la.leakFlowCm3PerMin,
+      potentialLeakCm3PerMin: la.potentialCollarLeakCm3PerMin,
+      effectiveSealPressureMPa: la.effectiveContactPressureMPa,
+      requiredSealPressureMPa: la.requiredSealPressureMPa,
+      torqueMinSealNm: la.torqueMinSealNm,
+      sigmaMaxMPa: res.sigmaMaxMPa,
+      remainingSealLandMm: la.remainingSealLandMm,
+      leakStatus: la.leakStatus,
+      leakStatusLabel: la.leakStatusLabel,
+    };
+  });
+}
+
 

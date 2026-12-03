@@ -16,6 +16,7 @@ import {
 import { MATERIALS, type MaterialSpec } from '../../data/thermobarMaterials';
 import {
   evaluateLzBending,
+  evaluateTwoPartClearanceSweep,
   type LzAssemblyMode,
   type LzHeadSupportMode,
   type LzNozzleArchitecture,
@@ -244,6 +245,72 @@ export function LzBendingSimView({
       meltPressureBar,
     ]
   );
+
+  const clearanceSweep = useMemo(() => {
+    if (architecture !== 'two_part') return [];
+    return evaluateTwoPartClearanceSweep({
+      distanceLMm,
+      heightZMm,
+      dExtMm,
+      dIntMm,
+      contactDiamMm,
+      contactHeightMm: effectiveContactHeight,
+      tipBoreDiamMm,
+      manifoldMaterial,
+      nozzleMaterial,
+      tempSimC,
+      assemblyMode,
+      assemblyTempC,
+      coldRefTempC,
+      hotRefTempC,
+      headSupportMode,
+      safetyFactor,
+      architecture: 'two_part',
+      twoPart: {
+        upperMaterial: upperPartMaterial,
+        nutMaterial,
+        dExtUpperMm,
+        splitRatio: splitRatioPct / 100,
+        threadDiameterMm: activeThreadPreset.diameterMm,
+        threadPitchMm: activeThreadPreset.pitchMm,
+        dkmMm: activeThreadPreset.defaultDkmMm,
+        engagementMm: threadEngagementMm,
+        muThread: muNut,
+        muHead: muNut,
+        radialClearanceMm,
+        appliedTorqueNm,
+        meltPressureBar,
+      },
+    });
+  }, [
+    architecture,
+    distanceLMm,
+    heightZMm,
+    dExtMm,
+    dIntMm,
+    contactDiamMm,
+    effectiveContactHeight,
+    tipBoreDiamMm,
+    manifoldMaterial,
+    nozzleMaterial,
+    tempSimC,
+    assemblyMode,
+    assemblyTempC,
+    coldRefTempC,
+    hotRefTempC,
+    headSupportMode,
+    safetyFactor,
+    upperPartMaterial,
+    nutMaterial,
+    dExtUpperMm,
+    splitRatioPct,
+    activeThreadPreset,
+    threadEngagementMm,
+    muNut,
+    radialClearanceMm,
+    appliedTorqueNm,
+    meltPressureBar,
+  ]);
 
   const handleSelectContactDiam = (diam: number) => {
     setContactDiamMm(diam);
@@ -1535,28 +1602,67 @@ export function LzBendingSimView({
 
                 <div>
                   <div className="flex items-center justify-between text-xs mb-1">
-                    <span className="font-medium text-slate-800">Jeu radial sous écrou (mm)</span>
+                    <span className="font-medium text-slate-800">
+                      Jeu / Frettage 2 parties (mm)
+                      <span className="block text-[10px] font-normal text-slate-500">
+                        Négatif = emmanché serré (frettage) · Positif = jeu libre
+                      </span>
+                    </span>
                     <input
                       type="number"
-                      min={0}
-                      max={3}
+                      min={-0.6}
+                      max={1.5}
                       step={0.05}
                       value={radialClearanceMm}
-                      onChange={(e) =>
-                        setRadialClearanceMm(Math.max(0, Number(e.target.value) || 0))
-                      }
-                      className="w-20 px-2 py-1 text-xs font-mono text-right bg-white border border-slate-300 rounded"
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        if (!Number.isNaN(val)) {
+                          setRadialClearanceMm(Math.max(-0.6, Math.min(1.5, val)));
+                        }
+                      }}
+                      className={`w-20 px-2 py-1 text-xs font-mono font-bold text-right bg-white border rounded ${
+                        radialClearanceMm < 0
+                          ? 'border-indigo-400 text-indigo-900'
+                          : 'border-slate-300 text-slate-900'
+                      }`}
                     />
                   </div>
                   <input
                     type="range"
-                    min={0}
+                    min={-0.55}
                     max={1.2}
                     step={0.05}
-                    value={Math.min(1.2, radialClearanceMm)}
+                    value={Math.max(-0.55, Math.min(1.2, radialClearanceMm))}
                     onChange={(e) => setRadialClearanceMm(Number(e.target.value))}
                     className="w-full accent-sky-600 cursor-pointer"
                   />
+                  <div className="grid grid-cols-3 gap-1 mt-1.5 text-[10.5px]">
+                    {[
+                      { val: -0.35, label: 'Fretté -0,35' },
+                      { val: -0.2, label: 'Fretté -0,20' },
+                      { val: -0.05, label: 'Serré -0,05' },
+                      { val: 0.1, label: 'Jeu +0,10' },
+                      { val: 0.45, label: 'Jeu +0,45' },
+                      { val: 1.0, label: 'Jeu +1,00' },
+                    ].map((preset) => (
+                      <button
+                        key={preset.val}
+                        type="button"
+                        onClick={() => setRadialClearanceMm(preset.val)}
+                        className={`py-1 px-1 font-mono font-semibold rounded border cursor-pointer ${
+                          Math.abs(radialClearanceMm - preset.val) < 0.01
+                            ? preset.val < 0
+                              ? 'bg-indigo-700 text-white border-indigo-700'
+                              : 'bg-sky-700 text-white border-sky-700'
+                            : preset.val < 0
+                            ? 'bg-indigo-50/70 text-indigo-900 border-indigo-200 hover:bg-indigo-100'
+                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-xs">
@@ -2012,23 +2118,23 @@ export function LzBendingSimView({
                     </span>
                   </p>
                   <p className="text-xs text-slate-200 font-mono">
-                    p_contact ={' '}
+                    p_eff ={' '}
                     <strong
                       className={
-                        evalResult.leakAnalysis.pContactMinMPa >=
+                        evalResult.leakAnalysis.effectiveContactPressureMPa >=
                         evalResult.leakAnalysis.requiredSealPressureMPa
                           ? 'text-emerald-300'
                           : 'text-red-300'
                       }
                     >
-                      {evalResult.leakAnalysis.pContactMinMPa.toFixed(1)}
+                      {evalResult.leakAnalysis.effectiveContactPressureMPa.toFixed(1)}
                     </strong>{' '}
                     / {evalResult.leakAnalysis.requiredSealPressureMPa.toFixed(1)} MPa
                   </p>
                   <p className="text-[11px] text-slate-300 truncate">
-                    VDI max {evalResult.leakAnalysis.torqueMaxVdiNm.toFixed(0)} N·m · Jeu reste{' '}
-                    {evalResult.clearanceRemainingMm >= 0 ? '+' : ''}
-                    {evalResult.clearanceRemainingMm.toFixed(2)} mm
+                    {evalResult.leakAnalysis.isFretted
+                      ? `Fretté ${radialClearanceMm.toFixed(2)} mm (+${evalResult.leakAnalysis.shrinkFitSealBonusMPa.toFixed(0)} MPa)`
+                      : `Jeu +${radialClearanceMm.toFixed(2)} mm · Débit fuite ${evalResult.leakAnalysis.leakFlowCm3PerMin.toFixed(2)} cm³/m`}
                   </p>
                 </div>
               ) : (
@@ -2493,22 +2599,48 @@ export function LzBendingSimView({
                               </g>
                             )}
 
+                            {/* Visual inward shrink-fit arrows when fretted (jeu < 0) */}
+                            {la.isFretted && (
+                              <g>
+                                <path
+                                  d={`M ${nutCenterX - nutHalfW - 14} ${nutCenterY} L ${nutCenterX - nutHalfW - 2} ${nutCenterY}`}
+                                  stroke="#4338CA"
+                                  strokeWidth="2.2"
+                                />
+                                <polygon
+                                  points={`${nutCenterX - nutHalfW - 5},${nutCenterY - 4} ${nutCenterX - nutHalfW},${nutCenterY} ${nutCenterX - nutHalfW - 5},${nutCenterY + 4}`}
+                                  fill="#4338CA"
+                                />
+                                <path
+                                  d={`M ${nutCenterX + nutHalfW + 12} ${nutCenterY} L ${nutCenterX + nutHalfW + 1} ${nutCenterY}`}
+                                  stroke="#4338CA"
+                                  strokeWidth="2.2"
+                                />
+                                <polygon
+                                  points={`${nutCenterX + nutHalfW + 5},${nutCenterY - 4} ${nutCenterX + nutHalfW},${nutCenterY} ${nutCenterX + nutHalfW + 5},${nutCenterY + 4}`}
+                                  fill="#4338CA"
+                                />
+                              </g>
+                            )}
+
                             {/* Nut & Leak Callout on right side */}
                             <text
-                              x={nutCenterX + nutHalfW + 14}
+                              x={nutCenterX + nutHalfW + 16}
                               y={nutCenterY - 4}
                               fontSize="10"
                               fontWeight="800"
-                              fill={isLeaking ? '#DC2626' : '#0369A1'}
+                              fill={isLeaking ? '#DC2626' : la.isFretted ? '#3730A3' : '#0369A1'}
                             >
                               {isLeaking
                                 ? `FUITE PLASTIQUE (${meltPressureBar} bar)`
                                 : la.leakStatus === 'overtorque'
                                 ? 'SUR-SERRAGE ÉCROU'
+                                : la.isFretted
+                                ? `FRETTÉ (${radialClearanceMm.toFixed(2)} mm) · ÉTANCHE`
                                 : `Écrou ${activeThreadPreset.label} · ÉTANCHE`}
                             </text>
                             <text
-                              x={nutCenterX + nutHalfW + 14}
+                              x={nutCenterX + nutHalfW + 16}
                               y={nutCenterY + 9}
                               fontSize="9.5"
                               fontFamily="monospace"
@@ -2517,13 +2649,15 @@ export function LzBendingSimView({
                               Serrage {appliedTorqueNm} N·m (seuil {la.torqueMinSealNm.toFixed(0)} N·m)
                             </text>
                             <text
-                              x={nutCenterX + nutHalfW + 14}
+                              x={nutCenterX + nutHalfW + 16}
                               y={nutCenterY + 21}
                               fontSize="9"
                               fontFamily="monospace"
                               fill="#475569"
                             >
-                              Jeu j={radialClearanceMm.toFixed(2)} mm · p_min={la.pContactMinMPa.toFixed(0)} MPa
+                              {la.isFretted
+                                ? `Frettage +${la.shrinkFitSealBonusMPa.toFixed(0)} MPa · p_eff=${la.effectiveContactPressureMPa.toFixed(0)} MPa`
+                                : `Jeu j=+${radialClearanceMm.toFixed(2)} mm · p_eff=${la.effectiveContactPressureMPa.toFixed(0)} MPa`}
                             </text>
                           </>
                         );
@@ -2900,11 +3034,25 @@ export function LzBendingSimView({
                         </div>
                       )}
 
+                      {la.frettingPlasticWarning && (
+                        <div className="bg-indigo-50 border border-indigo-300 rounded-md px-3.5 py-2.5 text-xs text-indigo-950 flex items-start gap-2">
+                          <AlertTriangle className="w-4 h-4 text-indigo-700 shrink-0 mt-0.5" />
+                          <span>
+                            <strong>Frettage fort ({radialClearanceMm.toFixed(2)} mm) :</strong> l’interférence dépasse la limite élastique (~0,15 mm) — sertissage plastique très étanche (p_Lamé plafonnée à {la.shrinkFitPressureMPa.toFixed(0)} MPa), mais assemblage non démontable et flexion L/Z transmise à 100 %.
+                          </span>
+                        </div>
+                      )}
+
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                         <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1">
-                          <p className="text-slate-500 font-semibold">Précharge nette à {tempSimC} °C</p>
+                          <p className="text-slate-500 font-semibold">Précharge nette &amp; Frettage à {tempSimC} °C</p>
                           <p className="text-lg font-extrabold font-mono text-slate-950">
                             {(la.fvAtTempN / 1000).toFixed(1)} kN
+                            {la.isFretted && (
+                              <span className="text-xs font-bold text-indigo-700 ml-1.5">
+                                (+{(la.shrinkFitAxialRetentionN / 1000).toFixed(1)} kN fret.)
+                              </span>
+                            )}
                           </p>
                           <p className="text-[11px] font-mono text-slate-600">
                             Montage {(la.fvAssemblyN / 1000).toFixed(1)} kN · ΔFv_th{' '}
@@ -2914,31 +3062,234 @@ export function LzBendingSimView({
                         </div>
 
                         <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1">
-                          <p className="text-slate-500 font-semibold">Ouverture : Pression + Flexion</p>
-                          <p className="text-lg font-extrabold font-mono text-slate-950">
-                            {((la.meltHydrostaticForceN + la.equivalentBendingForceN) / 1000).toFixed(1)} kN
+                          <p className="text-slate-500 font-semibold">Débit Fuite Poiseuille (∝ jeu³)</p>
+                          <p
+                            className={`text-lg font-extrabold font-mono ${
+                              la.leakFlowCm3PerMin > 0.01 ? 'text-red-700' : 'text-emerald-700'
+                            }`}
+                          >
+                            {la.leakFlowCm3PerMin.toFixed(2)} cm³/min
                           </p>
                           <p className="text-[11px] font-mono text-slate-600">
-                            F_plast ({meltPressureBar} bar) = {(la.meltHydrostaticForceN / 1000).toFixed(1)} kN · σ_flex = ±{la.sigmaBendingJointMPa.toFixed(1)} MPa
+                            Fuite potentielle si décollement : {la.potentialCollarLeakCm3PerMin.toFixed(1)} cm³/min
                           </p>
                         </div>
 
                         <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1">
-                          <p className="text-slate-500 font-semibold">Portée &amp; Pression contact min</p>
+                          <p className="text-slate-500 font-semibold">Portée &amp; Pression effective</p>
                           <p
                             className={`text-lg font-extrabold font-mono ${
-                              la.pContactMinMPa >= la.requiredSealPressureMPa
+                              la.effectiveContactPressureMPa >= la.requiredSealPressureMPa
                                 ? 'text-emerald-700'
                                 : 'text-red-700'
                             }`}
                           >
-                            {la.pContactMinMPa.toFixed(1)} MPa
+                            {la.effectiveContactPressureMPa.toFixed(1)} MPa
                           </p>
                           <p className="text-[11px] font-mono text-slate-600">
-                            Seuil {la.requiredSealPressureMPa.toFixed(1)} MPa · Paroi reste {la.remainingSealLandMm.toFixed(2)}/{la.nominalSealLandMm.toFixed(2)} mm
+                            Seuil {la.requiredSealPressureMPa.toFixed(1)} MPa · Paroi {la.remainingSealLandMm.toFixed(2)}/{la.nominalSealLandMm.toFixed(2)} mm
                           </p>
                         </div>
                       </div>
+
+                      {/* CLEARANCE / FRETTAGE VS LEAK & BENDING ANALYSIS TABLE & CURVE */}
+                      {clearanceSweep.length > 0 && (
+                        <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <h3 className="text-sm font-extrabold text-slate-950">
+                                Analyse Fuite vs Jeu / Frettage entre les 2 parties (-0,50 mm → +1,00 mm)
+                              </h3>
+                              <p className="text-xs text-slate-600">
+                                Comparaison loi de Poiseuille (débit ∝ jeu³) + frettage Lamé vs reprise de flexion L/Z · Cliquez une ligne pour tester ce jeu.
+                              </p>
+                            </div>
+                            <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-white border border-indigo-200 text-indigo-900">
+                              {meltPressureBar} bar · {appliedTorqueNm} N·m · {tempSimC}°C
+                            </span>
+                          </div>
+
+                          {/* Direct 3-case comparison strip answering Frettage (-0.5..-0.2) vs Jeu +0.1 vs Jeu +1.0 */}
+                          {(() => {
+                            const ptFret = clearanceSweep.find((c) => Math.abs(c.clearanceMm - -0.2) < 0.01);
+                            const pt01 = clearanceSweep.find((c) => Math.abs(c.clearanceMm - 0.1) < 0.01);
+                            const pt10 = clearanceSweep.find((c) => Math.abs(c.clearanceMm - 1.0) < 0.01);
+                            const maxPot = Math.max(1, pt10?.potentialLeakCm3PerMin ?? 1);
+                            return (
+                              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+                                {ptFret && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setRadialClearanceMm(-0.2)}
+                                    className="text-left p-3 rounded-lg bg-white border border-indigo-200 hover:border-indigo-400 space-y-1 cursor-pointer"
+                                  >
+                                    <div className="flex items-center justify-between font-bold text-indigo-950">
+                                      <span>1. Fretté (-0,5 à -0,2 mm)</span>
+                                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                                        Fuite minime
+                                      </span>
+                                    </div>
+                                    <p className="font-mono font-extrabold text-indigo-900">
+                                      Débit pot. {ptFret.potentialLeakCm3PerMin.toFixed(2)} cm³/min · Seuil {ptFret.torqueMinSealNm.toFixed(0)} N·m
+                                    </p>
+                                    <p className="text-[11px] text-slate-600">
+                                      Emmanché serré = étanchéité radiale max, mais glissement bloqué (flexion σ = {ptFret.sigmaMaxMPa.toFixed(0)} MPa).
+                                    </p>
+                                  </button>
+                                )}
+                                {pt01 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setRadialClearanceMm(0.1)}
+                                    className="text-left p-3 rounded-lg bg-white border border-sky-200 hover:border-sky-400 space-y-1 cursor-pointer"
+                                  >
+                                    <div className="flex items-center justify-between font-bold text-sky-950">
+                                      <span>2. Jeu fin (+0,10 mm)</span>
+                                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-100 text-sky-800">
+                                        Modéré
+                                      </span>
+                                    </div>
+                                    <p className="font-mono font-extrabold text-sky-900">
+                                      Débit pot. {pt01.potentialLeakCm3PerMin.toFixed(1)} cm³/min · Seuil {pt01.torqueMinSealNm.toFixed(0)} N·m
+                                    </p>
+                                    <p className="text-[11px] text-slate-600">
+                                      Portée conservée ({pt01.remainingSealLandMm.toFixed(1)} mm) · Interstice fin freinant la fuite vs jeu 1 mm.
+                                    </p>
+                                  </button>
+                                )}
+                                {pt10 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setRadialClearanceMm(1.0)}
+                                    className="text-left p-3 rounded-lg bg-white border border-red-200 hover:border-red-400 space-y-1 cursor-pointer"
+                                  >
+                                    <div className="flex items-center justify-between font-bold text-red-950">
+                                      <span>3. Jeu large (+1,00 mm)</span>
+                                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-100 text-red-800">
+                                        ×{pt01 && pt01.potentialLeakCm3PerMin > 0 ? Math.round(maxPot / pt01.potentialLeakCm3PerMin) : 100} fuite
+                                      </span>
+                                    </div>
+                                    <p className="font-mono font-extrabold text-red-800">
+                                      Débit pot. {pt10.potentialLeakCm3PerMin.toFixed(0)} cm³/min · Seuil {pt10.torqueMinSealNm.toFixed(0)} N·m
+                                    </p>
+                                    <p className="text-[11px] text-slate-600">
+                                      Zéro flexion (σ = {pt10.sigmaMaxMPa.toFixed(0)} MPa), mais fuite massive en loi h³ dès suintement !
+                                    </p>
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })()}
+
+                          {/* Interactive 8-Regime Clearance Sweep Table */}
+                          <div className="overflow-x-auto bg-white border border-slate-200 rounded-lg">
+                            <table className="w-full text-left border-collapse text-xs">
+                              <thead>
+                                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-600">
+                                  <th className="py-2 px-3">Jeu / Serrage</th>
+                                  <th className="py-2 px-2.5 text-right">Portée reste</th>
+                                  <th className="py-2 px-2.5 text-right">p_eff / req</th>
+                                  <th className="py-2 px-2.5 text-right">Couple mini</th>
+                                  <th className="py-2 px-2.5 text-right">Débit si fuite</th>
+                                  <th className="py-2 px-2.5 text-right">σ_max flexion</th>
+                                  <th className="py-2 px-3 text-right">Verdict</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-200 font-mono tabular-nums">
+                                {clearanceSweep.map((row) => {
+                                  const isSelected = Math.abs(radialClearanceMm - row.clearanceMm) < 0.02;
+                                  const isBad =
+                                    row.leakStatus === 'leak' ||
+                                    row.leakStatus === 'seepage' ||
+                                    row.leakStatus === 'radial_blowout';
+                                  return (
+                                    <tr
+                                      key={row.clearanceMm}
+                                      onClick={() => setRadialClearanceMm(row.clearanceMm)}
+                                      className={`cursor-pointer transition-colors ${
+                                        isSelected
+                                          ? 'bg-sky-50 font-bold'
+                                          : 'hover:bg-slate-50'
+                                      }`}
+                                    >
+                                      <td className="py-2 px-3 font-sans font-bold text-slate-900">
+                                        {row.label}
+                                      </td>
+                                      <td className="py-2 px-2.5 text-right text-slate-700">
+                                        {row.remainingSealLandMm.toFixed(1)} mm
+                                      </td>
+                                      <td className="py-2 px-2.5 text-right">
+                                        <span
+                                          className={
+                                            row.effectiveSealPressureMPa >= row.requiredSealPressureMPa
+                                              ? 'text-emerald-700 font-bold'
+                                              : 'text-red-700 font-bold'
+                                          }
+                                        >
+                                          {row.effectiveSealPressureMPa.toFixed(0)}
+                                        </span>
+                                        <span className="text-slate-400">
+                                          /{row.requiredSealPressureMPa.toFixed(0)}
+                                        </span>
+                                      </td>
+                                      <td className="py-2 px-2.5 text-right text-slate-800">
+                                        {row.torqueMinSealNm.toFixed(0)} N·m
+                                      </td>
+                                      <td className="py-2 px-2.5 text-right">
+                                        <span
+                                          className={
+                                            row.potentialLeakCm3PerMin > 25
+                                              ? 'text-red-700 font-bold'
+                                              : row.potentialLeakCm3PerMin < 0.5
+                                              ? 'text-emerald-700 font-bold'
+                                              : 'text-amber-800'
+                                          }
+                                        >
+                                          {row.potentialLeakCm3PerMin < 1
+                                            ? row.potentialLeakCm3PerMin.toFixed(2)
+                                            : row.potentialLeakCm3PerMin.toFixed(0)}{' '}
+                                          cm³/m
+                                        </span>
+                                      </td>
+                                      <td
+                                        className={`py-2 px-2.5 text-right ${
+                                          row.sigmaMaxMPa > evalResult.sigmaAdmMPa
+                                            ? 'text-red-700 font-bold'
+                                            : 'text-slate-800'
+                                        }`}
+                                      >
+                                        {row.sigmaMaxMPa.toFixed(0)} MPa
+                                      </td>
+                                      <td className="py-2 px-3 text-right font-sans">
+                                        <span
+                                          className={`inline-block px-2 py-0.5 rounded text-[10.5px] font-bold border ${
+                                            isBad
+                                              ? 'bg-red-50 text-red-700 border-red-200'
+                                              : row.leakStatus === 'tight_margin' ||
+                                                row.leakStatus === 'overtorque'
+                                              ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                              : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                          }`}
+                                        >
+                                          {row.leakStatus === 'sealed'
+                                            ? row.clearanceMm < 0
+                                              ? 'Fretté OK'
+                                              : 'Étanche'
+                                            : row.leakStatus === 'tight_margin'
+                                            ? 'Juste'
+                                            : row.leakStatus === 'overtorque'
+                                            ? 'Sur-serrage'
+                                            : 'Fuite'}
+                                        </span>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      )}
                     </>
                   );
                 })()}
