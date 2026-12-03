@@ -3,6 +3,7 @@ import {
   computeStudyCrossAnalysis,
   type EnterpriseTwinInput,
   type EnterpriseTwinResult,
+  type FluxCustomTexts,
   type FluxEdge,
   type FluxLane,
   type FluxNode,
@@ -28,6 +29,7 @@ export interface ExportFluxPptxParams {
     input: EnterpriseTwinInput;
     result: EnterpriseTwinResult;
   };
+  customTexts?: FluxCustomTexts;
   twinSummary: {
     activeProjects: number;
     partsInShop: number;
@@ -56,6 +58,7 @@ export async function exportFluxSchemaToPptx({
   studyInput,
   studyResult,
   enterpriseTwin,
+  customTexts,
   twinSummary,
 }: ExportFluxPptxParams): Promise<void> {
   const pptx = new PptxGenJS();
@@ -130,7 +133,10 @@ export async function exportFluxSchemaToPptx({
   );
 
   // Top Macro Arrow: FLUX PHYSIQUES
-  s1.addText('FLUX PHYSIQUES (Appros Chine ~2 j + Transport CN→EU & Appros Europe 2–6 mois · Montage · Mouliste · Usine Injection TIER 1)', {
+  s1.addText(
+    customTexts?.topPhysicalArrow ??
+      'FLUX PHYSIQUES (Appros Chine ~2 j + Transport CN→EU & Appros Europe 2–6 mois · Montage · Mouliste · Usine Injection TIER 1)',
+    {
     shape: 'rightArrow',
     x: 0.45,
     y: 0.86,
@@ -167,7 +173,7 @@ export async function exportFluxSchemaToPptx({
         '• Maritime CN→EU : ~35 j (coût modéré)\n• Mixte : ~18 j / Aérien urgence : ~6 j\n• Route Europe : 2–4 j (coût faible)\n• Arbitrage OTD vs coût logistique',
     },
     {
-      badge: 'ENTREPRISE · RUNIPSYS',
+      badge: customTexts?.centerTitle ?? 'ENTREPRISE · RUNIPSYS',
       badgeColor: '0B192C',
       fill: 'DBEAFE',
       border: '1D4ED8',
@@ -176,22 +182,22 @@ export async function exportFluxSchemaToPptx({
         '• Commerce EU & Chine\n• Resp. BE (Tri) → BE FR / BE CN\n• Pôle Lancement FR & Achats\n• Usinage & Montage FR · Suzhou · PT',
     },
     {
-      badge: 'Mouliste (Outilleur)',
+      badge: customTexts?.moldmakerTitle ?? 'Mouliste (Outilleur)',
       badgeColor: '2563EB',
       fill: 'EFF6FF',
       border: '1D4ED8',
-      title: 'Moulistes FR / IT / PT',
+      title: `Moulistes (${customTexts?.moldmakerSubtitle ?? 'FR / IT / PT'})`,
       items:
         '• France, Portugal, Italie, EU\n• Échanges Indices 0/A/B/C\n• Envoi Plaque Moule RSI\n• Intégration bloc chaud & essais',
     },
     {
-      badge: 'TIER 1 · Équipementier Rang 1',
+      badge: customTexts?.tier1Title ?? 'TIER 1 · Équipementier Rang 1',
       badgeColor: '059669',
       fill: 'ECFDF5',
       border: '047857',
-      title: 'Usine Plastique Injection → OEM',
+      title: customTexts?.tier1Subtitle ?? 'Usine Plastique Injection → OEM',
       items:
-        '• OP Mobility, Forvia, Valeo, Stellantis\n• Presses injection & silos résine\n• Cahier des charges matière / bar\n• Production série, OTD & SAV',
+        `• ${customTexts?.tier1Clients ?? 'OP Mobility, Forvia, Valeo, Stellantis'}\n• Presses injection & silos résine\n• Cahier des charges matière / bar\n• Production série, OTD & SAV`,
     },
   ];
 

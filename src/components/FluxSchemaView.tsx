@@ -3,9 +3,9 @@ import {
   Activity,
   AlertTriangle,
   ArrowLeftRight,
+  Check,
   CheckCircle2,
   Clock,
-  Cpu,
   Download,
   Edit3,
   ExternalLink,
@@ -22,6 +22,7 @@ import {
   computeEnterpriseTwin,
   computeStudyCrossAnalysis,
   DEFAULT_ENTERPRISE_TWIN_INPUT,
+  DEFAULT_FLUX_CUSTOM_TEXTS,
   DEFAULT_FLUX_EDGES,
   DEFAULT_FLUX_NODES,
   FLUX_LANES,
@@ -33,14 +34,19 @@ import {
   type DiClassId,
   type EnterpriseTwinInput,
   type EnterpriseTwinNodeLoad,
+  type FluxCustomTexts,
   type FluxNode,
   type FluxScenarioId,
   type StudyCrossInput,
+  type ValidationLoopSpec,
 } from '../data/defaultFluxSchema';
 import type { OpsProjectCard, OpsWorkspaceState } from '../types/app';
 import { exportFluxSchemaToPptx } from '../utils/exportFluxPptx';
 
 const STORAGE_KEY_FLUX_NODES = 'runipsys_flux_schema_nodes_v2';
+const STORAGE_KEY_ENTERPRISE_INPUT = 'runipsys_enterprise_twin_v2';
+const STORAGE_KEY_FLUX_TEXTS = 'runipsys_flux_custom_texts_v1';
+const STORAGE_KEY_FLUX_LOOPS = 'runipsys_flux_loops_v1';
 
 const STAGE_HEADERS = [
   '1. Commande',
@@ -151,13 +157,52 @@ export function FluxSchemaView({
   const [activeScenario, setActiveScenario] = useState<FluxScenarioId>('all');
   const [selectedNodeId, setSelectedNodeId] = useState<string>('resp-be');
   const [selectedLoopId, setSelectedLoopId] = useState<string>('b3');
+  const [editPhrasesMode, setEditPhrasesMode] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
 
-  // Jumeau Numérique de l'Entreprise (Le Flux) — 7 Interactive Sliders
-  const [enterpriseInput, setEnterpriseInput] = useState<EnterpriseTwinInput>(
-    DEFAULT_ENTERPRISE_TWIN_INPUT
-  );
+  const [fluxTexts, setFluxTexts] = useState<FluxCustomTexts>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_FLUX_TEXTS);
+      if (raw) {
+        return { ...DEFAULT_FLUX_CUSTOM_TEXTS, ...(JSON.parse(raw) as Partial<FluxCustomTexts>) };
+      }
+    } catch {
+      // ignore
+    }
+    return DEFAULT_FLUX_CUSTOM_TEXTS;
+  });
+
+  const [validationLoops, setValidationLoops] = useState<ValidationLoopSpec[]>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_FLUX_LOOPS);
+      if (raw) {
+        const parsed = JSON.parse(raw) as ValidationLoopSpec[];
+        if (Array.isArray(parsed) && parsed.length === VALIDATION_LOOPS.length) {
+          return parsed;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return VALIDATION_LOOPS;
+  });
+
+  // Jumeau Numérique de l'Entreprise (Le Flux) — Interactive Sliders & Direct Inputs
+  const [enterpriseInput, setEnterpriseInput] = useState<EnterpriseTwinInput>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_ENTERPRISE_INPUT);
+      if (raw) {
+        return {
+          ...DEFAULT_ENTERPRISE_TWIN_INPUT,
+          ...(JSON.parse(raw) as Partial<EnterpriseTwinInput>),
+        };
+      }
+    } catch {
+      // ignore
+    }
+    return DEFAULT_ENTERPRISE_TWIN_INPUT;
+  });
   const enterpriseResult = useMemo(
     () => computeEnterpriseTwin(enterpriseInput),
     [enterpriseInput]
@@ -200,6 +245,30 @@ export function FluxSchemaView({
     }
   }, [nodes]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_ENTERPRISE_INPUT, JSON.stringify(enterpriseInput));
+    } catch {
+      // ignore
+    }
+  }, [enterpriseInput]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_FLUX_TEXTS, JSON.stringify(fluxTexts));
+    } catch {
+      // ignore
+    }
+  }, [fluxTexts]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_FLUX_LOOPS, JSON.stringify(validationLoops));
+    } catch {
+      // ignore
+    }
+  }, [validationLoops]);
+
   const studyResult = useMemo(() => computeStudyCrossAnalysis(studyInput), [studyInput]);
 
   // Live Digital Twin Summary Metrics
@@ -234,8 +303,8 @@ export function FluxSchemaView({
   );
 
   const selectedLoop = useMemo(
-    () => VALIDATION_LOOPS.find((l) => l.id === selectedLoopId) ?? VALIDATION_LOOPS[0],
-    [selectedLoopId]
+    () => validationLoops.find((l) => l.id === selectedLoopId) ?? validationLoops[0],
+    [validationLoops, selectedLoopId]
   );
 
   const handleUpdateSelectedNode = (patch: Partial<FluxNode>) => {
@@ -245,12 +314,32 @@ export function FluxSchemaView({
     );
   };
 
+  const handleUpdateFluxText = <K extends keyof FluxCustomTexts>(
+    key: K,
+    value: FluxCustomTexts[K]
+  ) => {
+    setFluxTexts((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleUpdateSelectedLoop = (patch: Partial<ValidationLoopSpec>) => {
+    if (!selectedLoop) return;
+    setValidationLoops((prev) =>
+      prev.map((l) => (l.id === selectedLoop.id ? { ...l, ...patch } : l))
+    );
+  };
+
   const handleResetSchema = () => {
     setNodes(DEFAULT_FLUX_NODES);
+    setFluxTexts(DEFAULT_FLUX_CUSTOM_TEXTS);
+    setValidationLoops(VALIDATION_LOOPS);
     setActiveScenario('all');
     setSelectedNodeId('resp-be');
     setEnterpriseInput(DEFAULT_ENTERPRISE_TWIN_INPUT);
-    setExportMessage('Schéma, curseurs du Jumeau Entreprise et boucles réinitialisés.');
+    localStorage.removeItem(STORAGE_KEY_FLUX_NODES);
+    localStorage.removeItem(STORAGE_KEY_ENTERPRISE_INPUT);
+    localStorage.removeItem(STORAGE_KEY_FLUX_TEXTS);
+    localStorage.removeItem(STORAGE_KEY_FLUX_LOOPS);
+    setExportMessage('Schéma, phrases, nb de points et curseurs du Jumeau Entreprise réinitialisés.');
     window.setTimeout(() => setExportMessage(null), 3000);
   };
 
@@ -269,7 +358,7 @@ export function FluxSchemaView({
         lanes: FLUX_LANES,
         nodes,
         edges: DEFAULT_FLUX_EDGES,
-        validationLoops: VALIDATION_LOOPS,
+        validationLoops,
         scenarios: FLUX_SCENARIOS,
         screenMaps: RPROJECT_SCREEN_MAPS,
         activeScenarioLabel: scenarioLabel,
@@ -280,6 +369,7 @@ export function FluxSchemaView({
           input: enterpriseInput,
           result: enterpriseResult,
         },
+        customTexts: fluxTexts,
         twinSummary: {
           activeProjects: twinSummary.activeProjects,
           partsInShop: twinSummary.partsInShop,
@@ -378,19 +468,48 @@ export function FluxSchemaView({
       {/* ENTERPRISE DIGITAL TWIN HEADER & PPTX EXPORT BAR */}
       <div className="bg-white border border-slate-300 rounded-xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-          <div className="space-y-1">
+          <div className="space-y-1 flex-1">
             <div className="flex items-center gap-2">
-              <GitBranch className="w-4 h-4 text-sky-700" />
-              <h2 className="text-base sm:text-lg font-extrabold text-slate-950">
-                Jumeau Numérique de l’Entreprise (Le Flux) : Supply Chain, Suivi BE &amp; KPI Live
-              </h2>
+              <GitBranch className="w-4 h-4 text-sky-700 shrink-0" />
+              {editPhrasesMode ? (
+                <input
+                  type="text"
+                  value={fluxTexts.headerTitle}
+                  onChange={(e) => handleUpdateFluxText('headerTitle', e.target.value)}
+                  className="w-full px-2.5 py-1 text-sm sm:text-base font-extrabold text-slate-950 bg-slate-50 border border-sky-400 rounded-md"
+                />
+              ) : (
+                <h2 className="text-base sm:text-lg font-extrabold text-slate-950">
+                  {fluxTexts.headerTitle}
+                </h2>
+              )}
             </div>
-            <p className="text-xs text-slate-600 max-w-4xl">
-              Pilotez les 2 flux fournisseurs (Chine ~2 j + Transport CN→EU vs Europe 2–6 mois), l’ingénierie BE, la fabrication Suzhou/FR/PT, le Mouliste et l’Usine Plastique Injection TIER 1 (Équipementier Rang 1) avec export PowerPoint 5 diapositives.
-            </p>
+            {editPhrasesMode ? (
+              <textarea
+                rows={2}
+                value={fluxTexts.headerSubtitle}
+                onChange={(e) => handleUpdateFluxText('headerSubtitle', e.target.value)}
+                className="w-full px-2.5 py-1 text-xs text-slate-700 bg-slate-50 border border-slate-300 rounded-md"
+              />
+            ) : (
+              <p className="text-xs text-slate-600 max-w-4xl">{fluxTexts.headerSubtitle}</p>
+            )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setEditPhrasesMode((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                editPhrasesMode
+                  ? 'bg-emerald-700 hover:bg-emerald-800 text-white border-emerald-700'
+                  : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
+              }`}
+            >
+              {editPhrasesMode ? <Check className="w-3.5 h-3.5" /> : <Edit3 className="w-3.5 h-3.5" />}
+              <span>{editPhrasesMode ? 'Terminer édition' : 'Modifier les phrases'}</span>
+            </button>
+
             <button
               type="button"
               onClick={handleExportPptx}
@@ -484,14 +603,31 @@ export function FluxSchemaView({
       {/* SECTION A1: JUMEAU NUMÉRIQUE DE L'ENTREPRISE — CURSEURS DE SIMULATION & KPI LIVE */}
       <section className="bg-white border border-slate-300 rounded-xl p-5 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-200 pb-3">
-          <div>
-            <h3 className="text-sm sm:text-base font-extrabold text-slate-950 flex items-center gap-2">
-              <Sliders className="w-4 h-4 text-sky-700" />
-              1. Simulateur Jumeau Entreprise (Appros Chine / Europe, Transport &amp; Charge)
-            </h3>
-            <p className="text-xs text-slate-600">
-              Ajustez le mix fournisseurs Chine (2 j) vs Europe (2–6 mois), le mode de transport CN→EU, l’effectif BE et la capacité atelier pour visualiser l’impact sur les délais, les coûts transport et le goulot.
-            </p>
+          <div className="flex-1 space-y-1">
+            {editPhrasesMode ? (
+              <div className="space-y-1.5">
+                <input
+                  type="text"
+                  value={fluxTexts.simTitle}
+                  onChange={(e) => handleUpdateFluxText('simTitle', e.target.value)}
+                  className="w-full px-2.5 py-1 text-sm font-extrabold text-slate-950 bg-slate-50 border border-sky-400 rounded-md"
+                />
+                <input
+                  type="text"
+                  value={fluxTexts.simSubtitle}
+                  onChange={(e) => handleUpdateFluxText('simSubtitle', e.target.value)}
+                  className="w-full px-2.5 py-1 text-xs text-slate-700 bg-slate-50 border border-slate-300 rounded-md"
+                />
+              </div>
+            ) : (
+              <>
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-950 flex items-center gap-2">
+                  <Sliders className="w-4 h-4 text-sky-700" />
+                  <span>{fluxTexts.simTitle}</span>
+                </h3>
+                <p className="text-xs text-slate-600">{fluxTexts.simSubtitle}</p>
+              </>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
@@ -536,24 +672,41 @@ export function FluxSchemaView({
           </div>
         </div>
 
-        {/* 7 Sliders + Bottleneck Alert */}
+        {/* Sliders + Direct Editable Number Inputs & Bottleneck Alert */}
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-          {/* 7 Interactive Sliders (7 cols) */}
+          {/* Interactive Sliders + Direct Inputs (7 cols) */}
           <div className="xl:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3.5 bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs">
-            {/* Curseur 1 */}
+            {/* Curseur 1: Nb de points par mois (directement modifiable) */}
             <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-800">1. Volume Prise de Commande</span>
-                <span className="font-mono font-extrabold text-sky-800 tabular-nums">
-                  {enterpriseInput.ordersPointsPerMonth} pts/mois
-                </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-800">1. Nb de points / mois (Cde)</span>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    min={10}
+                    max={600}
+                    step={1}
+                    value={enterpriseInput.ordersPointsPerMonth}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (!Number.isNaN(val)) {
+                        setEnterpriseInput((p) => ({
+                          ...p,
+                          ordersPointsPerMonth: Math.max(10, Math.min(600, val)),
+                        }));
+                      }
+                    }}
+                    className="w-16 px-1.5 py-0.5 text-right font-mono font-extrabold text-sky-900 bg-white border border-sky-300 rounded tabular-nums"
+                  />
+                  <span className="font-mono font-bold text-sky-800">pts</span>
+                </div>
               </div>
               <input
                 type="range"
-                min={40}
-                max={340}
+                min={20}
+                max={400}
                 step={5}
-                value={enterpriseInput.ordersPointsPerMonth}
+                value={Math.min(400, enterpriseInput.ordersPointsPerMonth)}
                 onChange={(e) =>
                   setEnterpriseInput((p) => ({ ...p, ordersPointsPerMonth: Number(e.target.value) }))
                 }
@@ -563,11 +716,28 @@ export function FluxSchemaView({
 
             {/* Curseur 2 */}
             <div className="space-y-1">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="font-bold text-slate-800">2. Part Routage Chine / Suzhou</span>
-                <span className="font-mono font-extrabold text-amber-700 tabular-nums">
-                  {enterpriseInput.chinaSharePct} % CN / {100 - enterpriseInput.chinaSharePct} % EU
-                </span>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={enterpriseInput.chinaSharePct}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (!Number.isNaN(val)) {
+                        setEnterpriseInput((p) => ({
+                          ...p,
+                          chinaSharePct: Math.max(0, Math.min(100, val)),
+                        }));
+                      }
+                    }}
+                    className="w-14 px-1.5 py-0.5 text-right font-mono font-extrabold text-amber-800 bg-white border border-amber-300 rounded tabular-nums"
+                  />
+                  <span className="font-mono font-bold text-amber-700">% CN</span>
+                </div>
               </div>
               <input
                 type="range"
@@ -584,18 +754,35 @@ export function FluxSchemaView({
 
             {/* Curseur 3 */}
             <div className="space-y-1">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="font-bold text-slate-800">3. Effectif Tech Pro BE (FR + CN)</span>
-                <span className="font-mono font-extrabold text-indigo-800 tabular-nums">
-                  {enterpriseInput.beEngineersCount} dessinateurs
-                </span>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    step={1}
+                    value={enterpriseInput.beEngineersCount}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (!Number.isNaN(val)) {
+                        setEnterpriseInput((p) => ({
+                          ...p,
+                          beEngineersCount: Math.max(1, Math.min(20, val)),
+                        }));
+                      }
+                    }}
+                    className="w-12 px-1.5 py-0.5 text-right font-mono font-extrabold text-indigo-900 bg-white border border-indigo-300 rounded tabular-nums"
+                  />
+                  <span className="font-mono font-bold text-indigo-800">pers.</span>
+                </div>
               </div>
               <input
                 type="range"
-                min={2}
-                max={10}
+                min={1}
+                max={12}
                 step={1}
-                value={enterpriseInput.beEngineersCount}
+                value={Math.min(12, enterpriseInput.beEngineersCount)}
                 onChange={(e) =>
                   setEnterpriseInput((p) => ({ ...p, beEngineersCount: Number(e.target.value) }))
                 }
@@ -605,18 +792,35 @@ export function FluxSchemaView({
 
             {/* Curseur 4 */}
             <div className="space-y-1">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="font-bold text-slate-800">4. Boucles Indices Client moy.</span>
-                <span className="font-mono font-extrabold text-orange-700 tabular-nums">
-                  {enterpriseInput.avgClientIndices.toFixed(1)} ind.
-                </span>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    min={0}
+                    max={5}
+                    step={0.1}
+                    value={enterpriseInput.avgClientIndices}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (!Number.isNaN(val)) {
+                        setEnterpriseInput((p) => ({
+                          ...p,
+                          avgClientIndices: Math.max(0, Math.min(5, val)),
+                        }));
+                      }
+                    }}
+                    className="w-14 px-1.5 py-0.5 text-right font-mono font-extrabold text-orange-800 bg-white border border-orange-300 rounded tabular-nums"
+                  />
+                  <span className="font-mono font-bold text-orange-700">ind.</span>
+                </div>
               </div>
               <input
                 type="range"
                 min={0}
                 max={3}
                 step={0.2}
-                value={enterpriseInput.avgClientIndices}
+                value={Math.min(3, enterpriseInput.avgClientIndices)}
                 onChange={(e) =>
                   setEnterpriseInput((p) => ({ ...p, avgClientIndices: Number(e.target.value) }))
                 }
@@ -626,11 +830,28 @@ export function FluxSchemaView({
 
             {/* Curseur 5 */}
             <div className="space-y-1">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="font-bold text-slate-800">5. Prénomenclature Anticipée</span>
-                <span className="font-mono font-extrabold text-violet-800 tabular-nums">
-                  {enterpriseInput.earlyPreBomPct} % dossiers
-                </span>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={enterpriseInput.earlyPreBomPct}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (!Number.isNaN(val)) {
+                        setEnterpriseInput((p) => ({
+                          ...p,
+                          earlyPreBomPct: Math.max(0, Math.min(100, val)),
+                        }));
+                      }
+                    }}
+                    className="w-14 px-1.5 py-0.5 text-right font-mono font-extrabold text-violet-900 bg-white border border-violet-300 rounded tabular-nums"
+                  />
+                  <span className="font-mono font-bold text-violet-800">%</span>
+                </div>
               </div>
               <input
                 type="range"
@@ -647,18 +868,35 @@ export function FluxSchemaView({
 
             {/* Curseur 6 */}
             <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-800">6. Taux Service Fournisseurs R1</span>
-                <span className="font-mono font-extrabold text-teal-800 tabular-nums">
-                  {enterpriseInput.supplierServicePct} %
-                </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-800">6. Taux Service Fournisseurs</span>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    min={40}
+                    max={100}
+                    step={1}
+                    value={enterpriseInput.supplierServicePct}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (!Number.isNaN(val)) {
+                        setEnterpriseInput((p) => ({
+                          ...p,
+                          supplierServicePct: Math.max(40, Math.min(100, val)),
+                        }));
+                      }
+                    }}
+                    className="w-14 px-1.5 py-0.5 text-right font-mono font-extrabold text-teal-900 bg-white border border-teal-300 rounded tabular-nums"
+                  />
+                  <span className="font-mono font-bold text-teal-800">%</span>
+                </div>
               </div>
               <input
                 type="range"
                 min={60}
                 max={100}
                 step={2}
-                value={enterpriseInput.supplierServicePct}
+                value={Math.max(60, enterpriseInput.supplierServicePct)}
                 onChange={(e) =>
                   setEnterpriseInput((p) => ({ ...p, supplierServicePct: Number(e.target.value) }))
                 }
@@ -666,22 +904,39 @@ export function FluxSchemaView({
               />
             </div>
 
-              {/* Curseur 7 */}
+            {/* Curseur 7 */}
             <div className="space-y-1 pt-1 border-t border-slate-200">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="font-bold text-slate-800">
-                  7. Capacité Atelier (Suzhou + FR + PT)
+                  7. Capacité Atelier (CN + FR + PT)
                 </span>
-                <span className="font-mono font-extrabold text-emerald-800 tabular-nums">
-                  {enterpriseInput.workshopCapacityPct} %
-                </span>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    min={50}
+                    max={180}
+                    step={5}
+                    value={enterpriseInput.workshopCapacityPct}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (!Number.isNaN(val)) {
+                        setEnterpriseInput((p) => ({
+                          ...p,
+                          workshopCapacityPct: Math.max(50, Math.min(180, val)),
+                        }));
+                      }
+                    }}
+                    className="w-14 px-1.5 py-0.5 text-right font-mono font-extrabold text-emerald-900 bg-white border border-emerald-300 rounded tabular-nums"
+                  />
+                  <span className="font-mono font-bold text-emerald-800">%</span>
+                </div>
               </div>
               <input
                 type="range"
                 min={60}
                 max={140}
                 step={5}
-                value={enterpriseInput.workshopCapacityPct}
+                value={Math.max(60, Math.min(140, enterpriseInput.workshopCapacityPct))}
                 onChange={(e) =>
                   setEnterpriseInput((p) => ({ ...p, workshopCapacityPct: Number(e.target.value) }))
                 }
@@ -691,18 +946,35 @@ export function FluxSchemaView({
 
             {/* Curseur 8: Appro Fournisseurs Chine */}
             <div className="space-y-1 pt-1 border-t border-slate-200">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-800">8. Délai Appro Fournisseurs Chine</span>
-                <span className="font-mono font-extrabold text-amber-800 tabular-nums">
-                  {enterpriseInput.chinaSupplierLeadDays} j (local CN)
-                </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-800">8. Délai Appro Chine (local)</span>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    min={1}
+                    max={30}
+                    step={1}
+                    value={enterpriseInput.chinaSupplierLeadDays}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (!Number.isNaN(val)) {
+                        setEnterpriseInput((p) => ({
+                          ...p,
+                          chinaSupplierLeadDays: Math.max(1, Math.min(30, val)),
+                        }));
+                      }
+                    }}
+                    className="w-14 px-1.5 py-0.5 text-right font-mono font-extrabold text-amber-900 bg-white border border-amber-300 rounded tabular-nums"
+                  />
+                  <span className="font-mono font-bold text-amber-800">j</span>
+                </div>
               </div>
               <input
                 type="range"
                 min={1}
                 max={15}
                 step={1}
-                value={enterpriseInput.chinaSupplierLeadDays}
+                value={Math.min(15, enterpriseInput.chinaSupplierLeadDays)}
                 onChange={(e) =>
                   setEnterpriseInput((p) => ({ ...p, chinaSupplierLeadDays: Number(e.target.value) }))
                 }
@@ -712,18 +984,35 @@ export function FluxSchemaView({
 
             {/* Curseur 9: Appro Fournisseurs Europe (2 à 6 mois) */}
             <div className="space-y-1 pt-1 border-t border-slate-200">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-800">9. Délai Appro Europe (FR / UE)</span>
-                <span className="font-mono font-extrabold text-indigo-800 tabular-nums">
-                  {enterpriseInput.europeSupplierLeadMonths.toFixed(1)} mois ({Math.round(enterpriseInput.europeSupplierLeadMonths * 30)} j)
-                </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-800">9. Délai Appro Europe (FR/UE)</span>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    min={1}
+                    max={12}
+                    step={0.5}
+                    value={enterpriseInput.europeSupplierLeadMonths}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (!Number.isNaN(val)) {
+                        setEnterpriseInput((p) => ({
+                          ...p,
+                          europeSupplierLeadMonths: Math.max(1, Math.min(12, val)),
+                        }));
+                      }
+                    }}
+                    className="w-14 px-1.5 py-0.5 text-right font-mono font-extrabold text-indigo-900 bg-white border border-indigo-300 rounded tabular-nums"
+                  />
+                  <span className="font-mono font-bold text-indigo-800">mois</span>
+                </div>
               </div>
               <input
                 type="range"
                 min={2}
                 max={6}
                 step={0.5}
-                value={enterpriseInput.europeSupplierLeadMonths}
+                value={Math.max(2, Math.min(6, enterpriseInput.europeSupplierLeadMonths))}
                 onChange={(e) =>
                   setEnterpriseInput((p) => ({
                     ...p,
@@ -835,29 +1124,160 @@ export function FluxSchemaView({
       {/* SECTION A2: BEAU DESSIN ISOMÉTRIQUE DU FLUX ENTREPRISE (DOUBLE APPRO CN/EU + TRANSPORT + TIER 1 INJECTION) */}
       <section className="bg-white border border-slate-300 rounded-xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm sm:text-base font-extrabold text-slate-950 flex items-center gap-2">
-              <ArrowLeftRight className="w-4 h-4 text-amber-600" />
-              2. Schéma Visuel Isométrique : Double Appro Chine (~2 j) / Europe (2–6 mois) · Transport · RUNIPSYS · TIER 1 Usine Injection
-            </h3>
-            <p className="text-xs text-slate-600">
-              Visualisation dynamique des deux filières d’approvisionnement (Chine vs Europe), du poids décisif du transport, du cœur RUNIPSYS, du Mouliste et de l’Usine d’Injection Plastique TIER 1 (Équipementier Rang 1).
-            </p>
+          <div className="flex-1 space-y-1">
+            {editPhrasesMode ? (
+              <div className="space-y-1.5">
+                <input
+                  type="text"
+                  value={fluxTexts.isoTitle}
+                  onChange={(e) => handleUpdateFluxText('isoTitle', e.target.value)}
+                  className="w-full px-2.5 py-1 text-sm font-extrabold text-slate-950 bg-slate-50 border border-amber-400 rounded-md"
+                />
+                <input
+                  type="text"
+                  value={fluxTexts.isoSubtitle}
+                  onChange={(e) => handleUpdateFluxText('isoSubtitle', e.target.value)}
+                  className="w-full px-2.5 py-1 text-xs text-slate-700 bg-slate-50 border border-slate-300 rounded-md"
+                />
+              </div>
+            ) : (
+              <>
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-950 flex items-center gap-2">
+                  <ArrowLeftRight className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>{fluxTexts.isoTitle}</span>
+                </h3>
+                <p className="text-xs text-slate-600">{fluxTexts.isoSubtitle}</p>
+              </>
+            )}
           </div>
           <button
             type="button"
-            onClick={() => onNavigateHubTab('twin')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg cursor-pointer"
+            onClick={() => setEditPhrasesMode((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg border cursor-pointer whitespace-nowrap shrink-0 ${
+              editPhrasesMode
+                ? 'bg-emerald-700 text-white border-emerald-700'
+                : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
+            }`}
           >
-            <Cpu className="w-3.5 h-3.5" />
-            <span>Ouvrir Simulateur Injection</span>
+            {editPhrasesMode ? <Check className="w-3.5 h-3.5" /> : <Edit3 className="w-3.5 h-3.5" />}
+            <span>{editPhrasesMode ? 'Valider les textes' : 'Modifier phrases & libellés'}</span>
           </button>
         </div>
+
+        {/* INLINE ISOMETRIC TEXTS & PHRASES EDITOR */}
+        {editPhrasesMode && (
+          <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-300 space-y-3 text-xs">
+            <div className="font-extrabold text-amber-950">
+              Édition libre des phrases du schéma isométrique &amp; libellés :
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block font-bold text-slate-700 mb-0.5">
+                  Bandeau jaune haut (Flux Physiques)
+                </label>
+                <input
+                  type="text"
+                  value={fluxTexts.topPhysicalArrow}
+                  onChange={(e) => handleUpdateFluxText('topPhysicalArrow', e.target.value)}
+                  className="w-full px-2.5 py-1 bg-white border border-amber-300 rounded font-bold text-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-0.5">
+                  Bandeau bleu bas (Flux d’Informations)
+                </label>
+                <input
+                  type="text"
+                  value={fluxTexts.bottomInfoArrow}
+                  onChange={(e) => handleUpdateFluxText('bottomInfoArrow', e.target.value)}
+                  className="w-full px-2.5 py-1 bg-white border border-sky-300 rounded font-bold text-slate-900"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <div>
+                <label className="block font-bold text-slate-700 mb-0.5">Fournisseurs Chine (Titre)</label>
+                <input
+                  type="text"
+                  value={fluxTexts.cnSupplierTitle}
+                  onChange={(e) => handleUpdateFluxText('cnSupplierTitle', e.target.value)}
+                  className="w-full px-2 py-1 bg-white border border-slate-300 rounded font-semibold"
+                />
+                <input
+                  type="text"
+                  value={fluxTexts.cnSupplierSubtitle}
+                  onChange={(e) => handleUpdateFluxText('cnSupplierSubtitle', e.target.value)}
+                  className="w-full mt-1 px-2 py-1 bg-white border border-slate-300 rounded text-[11px]"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-0.5">Fournisseurs Europe (Titre)</label>
+                <input
+                  type="text"
+                  value={fluxTexts.euSupplierTitle}
+                  onChange={(e) => handleUpdateFluxText('euSupplierTitle', e.target.value)}
+                  className="w-full px-2 py-1 bg-white border border-slate-300 rounded font-semibold"
+                />
+                <input
+                  type="text"
+                  value={fluxTexts.euSupplierSubtitle}
+                  onChange={(e) => handleUpdateFluxText('euSupplierSubtitle', e.target.value)}
+                  className="w-full mt-1 px-2 py-1 bg-white border border-slate-300 rounded text-[11px]"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-0.5">Centre &amp; Mouliste</label>
+                <input
+                  type="text"
+                  value={fluxTexts.centerTitle}
+                  onChange={(e) => handleUpdateFluxText('centerTitle', e.target.value)}
+                  className="w-full px-2 py-1 bg-white border border-slate-300 rounded font-semibold"
+                />
+                <input
+                  type="text"
+                  value={fluxTexts.moldmakerTitle}
+                  onChange={(e) => handleUpdateFluxText('moldmakerTitle', e.target.value)}
+                  className="w-full mt-1 px-2 py-1 bg-white border border-slate-300 rounded text-[11px]"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-0.5">TIER 1 Usine Injection</label>
+                <input
+                  type="text"
+                  value={fluxTexts.tier1Title}
+                  onChange={(e) => handleUpdateFluxText('tier1Title', e.target.value)}
+                  className="w-full px-2 py-1 bg-white border border-slate-300 rounded font-semibold"
+                />
+                <input
+                  type="text"
+                  value={fluxTexts.tier1Subtitle}
+                  onChange={(e) => handleUpdateFluxText('tier1Subtitle', e.target.value)}
+                  className="w-full mt-1 px-2 py-1 bg-white border border-slate-300 rounded text-[11px]"
+                />
+                <input
+                  type="text"
+                  value={fluxTexts.tier1Clients}
+                  onChange={(e) => handleUpdateFluxText('tier1Clients', e.target.value)}
+                  className="w-full mt-1 px-2 py-1 bg-white border border-slate-300 rounded text-[11px]"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block font-bold text-slate-700 mb-0.5">Légende flux bilatéraux</label>
+              <input
+                type="text"
+                value={fluxTexts.bilateralLegend}
+                onChange={(e) => handleUpdateFluxText('bilateralLegend', e.target.value)}
+                className="w-full px-2.5 py-1 bg-white border border-slate-300 rounded"
+              />
+            </div>
+          </div>
+        )}
 
         {/* Crisp Vector Isometric Supply Chain Illustration */}
         <div className="border border-slate-200 rounded-xl bg-gradient-to-b from-slate-50/80 to-white p-2 sm:p-3 overflow-x-auto">
           <svg
-            viewBox="0 0 1380 510"
+            viewBox="0 0 1380 524"
             className="min-w-[1100px] w-full h-auto select-none"
             role="img"
             aria-label="Dessin isométrique du flux global RUNIPSYS : Fournisseurs Chinois et Européens, Transport, RUNIPSYS, Mouliste et Usine Plastique Injection TIER 1"
@@ -880,50 +1300,42 @@ export function FluxSchemaView({
               </filter>
             </defs>
 
-            {/* TOP GIANT YELLOW ARROW: FLUX PHYSIQUES -> */}
+            {/* TOP GIANT YELLOW ARROW: FLUX PHYSIQUES -> (Auto-wrapping inside arrow) */}
             <g>
               <path
-                d="M 24 18 L 1285 18 L 1285 7 L 1352 32 L 1285 57 L 1285 46 L 24 46 Z"
+                d="M 24 14 L 1285 14 L 1285 4 L 1352 32 L 1285 60 L 1285 50 L 24 50 Z"
                 fill="url(#isoTopPhysical)"
                 stroke="#CA8A04"
                 strokeWidth="1.8"
               />
-              <text
-                x="675"
-                y="37"
-                textAnchor="middle"
-                fontSize="13.5"
-                fontWeight="800"
-                fill="#713F12"
-                letterSpacing="0.5"
-              >
-                FLUX PHYSIQUES → (Fournisseurs Chine 2 j &amp; Europe 2–6 mois · Transport Mer/Air/Route · Montage RUNIPSYS · Mouliste · Usine Injection TIER 1)
-              </text>
+              <foreignObject x="36" y="15" width="1240" height="34">
+                <div className="w-full h-full flex items-center justify-center text-center text-[12.5px] font-extrabold text-[#713F12] tracking-wide leading-tight px-2">
+                  {fluxTexts.topPhysicalArrow}
+                </div>
+              </foreignObject>
             </g>
 
             {/* BRANCHE HAUTE GAUCHE: FOURNISSEURS CHINOIS (APPRO ~2 J) */}
             <g onClick={() => onNavigateHubTab('logistics')} className="cursor-pointer">
-              <polygon points="36,158 118,124 200,158 118,192" fill="#FFFBEB" stroke="#F59E0B" strokeWidth="1.3" />
+              <polygon points="36,164 118,130 200,164 118,198" fill="#FFFBEB" stroke="#F59E0B" strokeWidth="1.3" />
               <g filter="url(#isoShadow)">
-                {/* China Warehouse / YUDO Suzhou Hub */}
-                <polygon points="74,132 120,111 164,130 118,151" fill="#FDE68A" stroke="#D97706" strokeWidth="1" />
-                <polygon points="74,132 118,151 118,178 74,159" fill="#F59E0B" />
-                <polygon points="118,151 164,130 164,157 118,178" fill="#B45309" />
-                {/* Fast dispatch bay */}
-                <polygon points="84,150 106,160 106,172 84,162" fill="#78350F" />
+                <polygon points="74,138 120,117 164,136 118,157" fill="#FDE68A" stroke="#D97706" strokeWidth="1" />
+                <polygon points="74,138 118,157 118,184 74,165" fill="#F59E0B" />
+                <polygon points="118,157 164,136 164,163 118,184" fill="#B45309" />
+                <polygon points="84,156 106,166 106,178 84,168" fill="#78350F" />
               </g>
-              <text x="118" y="210" textAnchor="middle" fontSize="12" fontWeight="800" fill="#92400E">
-                Fournisseurs Chinois
+              <text x="118" y="216" textAnchor="middle" fontSize="12" fontWeight="800" fill="#92400E">
+                {fluxTexts.cnSupplierTitle}
               </text>
-              <text x="118" y="224" textAnchor="middle" fontSize="10" fontWeight="600" fill="#475569">
-                YUDO Suzhou · Aciers/Composants CN
+              <text x="118" y="230" textAnchor="middle" fontSize="10" fontWeight="600" fill="#475569">
+                {fluxTexts.cnSupplierSubtitle}
               </text>
               {(() => {
                 const c = statusColors(nodeLoadById.suppliers_cn.status);
                 return (
                   <g>
-                    <rect x="44" y="68" width="148" height="24" rx="5" fill={c.bg} stroke={c.stroke} strokeWidth="1.4" />
-                    <text x="118" y="84" textAnchor="middle" fontSize="10" fontWeight="800" fill={c.text}>
+                    <rect x="44" y="74" width="148" height="24" rx="5" fill={c.bg} stroke={c.stroke} strokeWidth="1.4" />
+                    <text x="118" y="90" textAnchor="middle" fontSize="10" fontWeight="800" fill={c.text}>
                       Appro {enterpriseInput.chinaSupplierLeadDays} j · Charge {nodeLoadById.suppliers_cn.loadPct}%
                     </text>
                   </g>
@@ -933,7 +1345,7 @@ export function FluxSchemaView({
 
             {/* ARROW CN SUPPLIERS -> TRANSPORT CN */}
             <path
-              d="M 206 155 L 222 145 L 222 151 L 242 151 L 242 145 L 258 155 L 242 165 L 242 159 L 222 159 L 222 165 Z"
+              d="M 206 161 L 222 151 L 222 157 L 242 157 L 242 151 L 258 161 L 242 171 L 242 165 L 222 165 L 222 171 Z"
               fill="#F97316"
               stroke="#9A3412"
               strokeWidth="1"
@@ -941,32 +1353,29 @@ export function FluxSchemaView({
 
             {/* NOEUD TRANSPORT CHINE -> EUROPE (POIDS MAJEUR DÉLAI & COÛT) */}
             <g onClick={() => onNavigateHubTab('logistics')} className="cursor-pointer">
-              <polygon points="264,158 358,120 452,158 358,196" fill="#F0F9FF" stroke="#0284C7" strokeWidth="1.4" />
+              <polygon points="264,164 358,126 452,164 358,202" fill="#F0F9FF" stroke="#0284C7" strokeWidth="1.4" />
               <g filter="url(#isoShadow)">
-                {/* Isometric Container Vessel + Air Freight Plane */}
-                <polygon points="300,152 364,126 418,148 354,174" fill="#0369A1" stroke="#0C4A6E" strokeWidth="1" />
-                <polygon points="300,152 354,174 354,186 300,164" fill="#075985" />
-                <polygon points="354,174 418,148 418,160 354,186" fill="#0C4A6E" />
-                {/* Containers */}
-                <rect x="328" y="132" width="18" height="10" fill="#DC2626" stroke="#7F1D1D" strokeWidth="0.7" />
-                <rect x="348" y="128" width="18" height="10" fill="#EA580C" stroke="#7C2D12" strokeWidth="0.7" />
-                <rect x="340" y="142" width="18" height="10" fill="#059669" stroke="#064E3B" strokeWidth="0.7" />
-                <rect x="360" y="138" width="18" height="10" fill="#EAB308" stroke="#713F12" strokeWidth="0.7" />
-                {/* Air option wing icon */}
-                <polygon points="378,116 404,108 396,120 412,126 382,124" fill="#38BDF8" stroke="#0284C7" strokeWidth="0.8" />
+                <polygon points="300,158 364,132 418,154 354,180" fill="#0369A1" stroke="#0C4A6E" strokeWidth="1" />
+                <polygon points="300,158 354,180 354,192 300,170" fill="#075985" />
+                <polygon points="354,180 418,154 418,166 354,192" fill="#0C4A6E" />
+                <rect x="328" y="138" width="18" height="10" fill="#DC2626" stroke="#7F1D1D" strokeWidth="0.7" />
+                <rect x="348" y="134" width="18" height="10" fill="#EA580C" stroke="#7C2D12" strokeWidth="0.7" />
+                <rect x="340" y="148" width="18" height="10" fill="#059669" stroke="#064E3B" strokeWidth="0.7" />
+                <rect x="360" y="144" width="18" height="10" fill="#EAB308" stroke="#713F12" strokeWidth="0.7" />
+                <polygon points="378,122 404,114 396,126 412,132 382,130" fill="#38BDF8" stroke="#0284C7" strokeWidth="0.8" />
               </g>
-              <text x="358" y="210" textAnchor="middle" fontSize="12" fontWeight="800" fill="#0369A1">
-                Transport Chine → Europe
+              <text x="358" y="216" textAnchor="middle" fontSize="12" fontWeight="800" fill="#0369A1">
+                {fluxTexts.cnTransportTitle}
               </text>
-              <text x="358" y="224" textAnchor="middle" fontSize="10" fontWeight="600" fill="#475569">
-                Mer {enterpriseResult.chinaTransitDays}j / Air · {enterpriseResult.transportCostPerSystemEur} €/sys (Fort impact)
+              <text x="358" y="230" textAnchor="middle" fontSize="10" fontWeight="600" fill="#475569">
+                Mer {enterpriseResult.chinaTransitDays}j / Air · {enterpriseResult.transportCostPerSystemEur} €/sys ({fluxTexts.cnTransportImpactTag})
               </text>
               {(() => {
                 const c = statusColors(nodeLoadById.transport_cn.status);
                 return (
                   <g>
-                    <rect x="276" y="68" width="164" height="24" rx="5" fill={c.bg} stroke={c.stroke} strokeWidth="1.4" />
-                    <text x="358" y="84" textAnchor="middle" fontSize="10" fontWeight="800" fill={c.text}>
+                    <rect x="276" y="74" width="164" height="24" rx="5" fill={c.bg} stroke={c.stroke} strokeWidth="1.4" />
+                    <text x="358" y="90" textAnchor="middle" fontSize="10" fontWeight="800" fill={c.text}>
                       Transit {enterpriseResult.chinaTransitDays} j · {nodeLoadById.transport_cn.loadPct}% · {c.badge}
                     </text>
                   </g>
@@ -976,30 +1385,28 @@ export function FluxSchemaView({
 
             {/* BRANCHE BASSE GAUCHE: FOURNISSEURS EUROPÉENS / FRANCE (APPRO 2 À 6 MOIS) */}
             <g onClick={() => onNavigateHubTab('logistics')} className="cursor-pointer">
-              <polygon points="36,338 128,298 220,338 128,378" fill="url(#isoFloorPad)" stroke="#6366F1" strokeWidth="1.3" />
+              <polygon points="36,344 128,304 220,344 128,384" fill="url(#isoFloorPad)" stroke="#6366F1" strokeWidth="1.3" />
               <g filter="url(#isoShadow)">
-                {/* Smokestacks European Steel Mill */}
-                <polygon points="150,250 160,246 160,298 150,302" fill="#475569" />
-                <polygon points="160,246 168,250 168,302 160,298" fill="#334155" />
-                <polygon points="174,258 184,254 184,304 174,308" fill="#475569" />
-                <polygon points="184,254 192,258 192,308 184,304" fill="#334155" />
-                {/* Factory Body */}
-                <polygon points="68,314 128,286 184,310 124,338" fill="#6366F1" stroke="#4338CA" strokeWidth="1" />
-                <polygon points="68,314 124,338 124,364 68,340" fill="#4F46E5" />
-                <polygon points="124,338 184,310 184,336 124,364" fill="#3730A3" />
+                <polygon points="150,256 160,252 160,304 150,308" fill="#475569" />
+                <polygon points="160,252 168,256 168,308 160,304" fill="#334155" />
+                <polygon points="174,264 184,260 184,310 174,314" fill="#475569" />
+                <polygon points="184,260 192,264 192,314 184,310" fill="#334155" />
+                <polygon points="68,320 128,292 184,316 124,344" fill="#6366F1" stroke="#4338CA" strokeWidth="1" />
+                <polygon points="68,320 124,344 124,370 68,346" fill="#4F46E5" />
+                <polygon points="124,344 184,316 184,342 124,370" fill="#3730A3" />
               </g>
-              <text x="128" y="394" textAnchor="middle" fontSize="12" fontWeight="800" fill="#312E81">
-                Fournisseurs Européens
+              <text x="128" y="400" textAnchor="middle" fontSize="12" fontWeight="800" fill="#312E81">
+                {fluxTexts.euSupplierTitle}
               </text>
-              <text x="128" y="408" textAnchor="middle" fontSize="10" fontWeight="600" fill="#475569">
-                France / UE · Aciers 1.2312 · Traitements
+              <text x="128" y="414" textAnchor="middle" fontSize="10" fontWeight="600" fill="#475569">
+                {fluxTexts.euSupplierSubtitle}
               </text>
               {(() => {
                 const c = statusColors(nodeLoadById.suppliers_eu.status);
                 return (
                   <g>
-                    <rect x="34" y="250" width="188" height="24" rx="5" fill={c.bg} stroke={c.stroke} strokeWidth="1.4" />
-                    <text x="128" y="266" textAnchor="middle" fontSize="10" fontWeight="800" fill={c.text}>
+                    <rect x="34" y="256" width="188" height="24" rx="5" fill={c.bg} stroke={c.stroke} strokeWidth="1.4" />
+                    <text x="128" y="272" textAnchor="middle" fontSize="10" fontWeight="800" fill={c.text}>
                       Appro {enterpriseInput.europeSupplierLeadMonths.toFixed(1)} mois (2–6 m) · {c.badge}
                     </text>
                   </g>
@@ -1009,73 +1416,74 @@ export function FluxSchemaView({
 
             {/* TRANSPORT ROUTE EUROPE -> RUNIPSYS */}
             <g>
-              <polygon points="274,338 358,304 442,338 358,372" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.1" />
-              {/* Semi Truck EU */}
-              <polygon points="318,332 366,310 382,317 334,339" fill="#FFFFFF" stroke="#475569" strokeWidth="1" />
-              <polygon points="318,332 334,339 334,352 318,345" fill="#CBD5E1" />
-              <polygon points="334,339 382,317 382,330 334,352" fill="#94A3B8" />
-              <polygon points="370,318 386,325 386,337 370,330" fill="#2563EB" />
-              <text x="358" y="390" textAnchor="middle" fontSize="11.5" fontWeight="800" fill="#1E293B">
-                Transport Route EU
+              <polygon points="274,344 358,310 442,344 358,378" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.1" />
+              <polygon points="318,338 366,316 382,323 334,345" fill="#FFFFFF" stroke="#475569" strokeWidth="1" />
+              <polygon points="318,338 334,345 334,358 318,351" fill="#CBD5E1" />
+              <polygon points="334,345 382,323 382,336 334,358" fill="#94A3B8" />
+              <polygon points="370,324 386,331 386,343 370,336" fill="#2563EB" />
+              <text x="358" y="396" textAnchor="middle" fontSize="11.5" fontWeight="800" fill="#1E293B">
+                {fluxTexts.euTransportTitle}
               </text>
-              <text x="358" y="404" textAnchor="middle" fontSize="10" fontWeight="600" fill="#475569">
-                Transit court 2–4 j (coût modéré)
+              <text x="358" y="410" textAnchor="middle" fontSize="10" fontWeight="600" fill="#475569">
+                {fluxTexts.euTransportSubtitle}
               </text>
             </g>
             <path
-              d="M 224 338 L 238 328 L 238 334 L 256 334 L 256 328 L 270 338 L 256 348 L 256 342 L 238 342 L 238 348 Z"
+              d="M 224 344 L 238 334 L 238 340 L 256 340 L 256 334 L 270 344 L 256 354 L 256 348 L 238 348 L 238 354 Z"
               fill="#F97316"
               stroke="#9A3412"
               strokeWidth="1"
             />
 
-            {/* CONVERGENCE ARROWS INTO RUNIPSYS CENTER */}
+            {/* CONVERGENCE ARROWS INTO RUNIPSYS CENTER (CLEAN NON-OVERLAPPING LABELS) */}
             <path
-              d="M 462 162 L 542 222 L 535 229 L 556 232 L 549 212 L 544 218 L 466 158 Z"
+              d="M 462 168 L 542 228 L 535 235 L 556 238 L 549 218 L 544 224 L 466 164 Z"
               fill="#F97316"
               stroke="#9A3412"
               strokeWidth="0.9"
             />
             <path
-              d="M 454 336 L 542 280 L 547 286 L 555 267 L 534 269 L 539 275 L 450 330 Z"
+              d="M 454 342 L 542 286 L 547 292 L 555 273 L 534 275 L 539 281 L 450 336 Z"
               fill="#F97316"
               stroke="#9A3412"
               strokeWidth="0.9"
             />
-            <text x="502" y="176" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#0369A1">
+            <rect x="468" y="148" width="84" height="18" rx="4" fill="#FFFFFF" fillOpacity="0.94" stroke="#0284C7" strokeWidth="0.8" />
+            <text x="510" y="160" textAnchor="middle" fontSize="9.2" fontWeight="800" fill="#0369A1">
               Flux CN ({enterpriseInput.chinaSharePct}%)
             </text>
-            <text x="502" y="328" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#3730A3">
+            <rect x="468" y="340" width="84" height="18" rx="4" fill="#FFFFFF" fillOpacity="0.94" stroke="#4338CA" strokeWidth="0.8" />
+            <text x="510" y="352" textAnchor="middle" fontSize="9.2" fontWeight="800" fill="#3730A3">
               Flux EU ({100 - enterpriseInput.chinaSharePct}%)
             </text>
 
             {/* CENTER HERO: ENTREPRISE RUNIPSYS (BE FR/CN + SUZHOU + LANCEMENT FR/PT) */}
             <g onClick={() => onNavigateHubTab('board')} className="cursor-pointer">
               <polygon
-                points="558,252 672,194 786,252 672,312"
+                points="558,258 672,200 786,258 672,318"
                 fill="#EFF6FF"
                 stroke="#2563EB"
                 strokeWidth="1.7"
               />
               <g filter="url(#isoShadow)">
-                <polygon points="610,182 672,151 734,182 672,213" fill="#38BDF8" stroke="#0284C7" strokeWidth="1" />
-                <polygon points="610,182 672,213 672,259 610,228" fill="#0F766E" />
-                <polygon points="672,213 734,182 734,228 672,259" fill="#0B192C" />
-                <line x1="610" y1="197" x2="672" y2="228" stroke="#5EEAD4" strokeWidth="1.5" />
-                <line x1="672" y1="228" x2="734" y2="197" stroke="#38BDF8" strokeWidth="1.5" />
-                <line x1="610" y1="212" x2="672" y2="243" stroke="#5EEAD4" strokeWidth="1.5" />
-                <line x1="672" y1="243" x2="734" y2="212" stroke="#38BDF8" strokeWidth="1.5" />
-                <polygon points="596,225 628,241 628,259 596,243" fill="#F97316" />
-                <polygon points="628,241 644,233 644,251 628,259" fill="#EA580C" />
-                <polygon points="654,269 714,239 728,246 668,276" fill="#FFFFFF" stroke="#334155" strokeWidth="1" />
-                <polygon points="654,269 668,276 668,292 654,285" fill="#E2E8F0" />
-                <polygon points="668,276 728,246 728,262 668,292" fill="#CBD5E1" />
-                <polygon points="716,243 732,251 732,265 716,257" fill="#DC2626" />
+                <polygon points="610,188 672,157 734,188 672,219" fill="#38BDF8" stroke="#0284C7" strokeWidth="1" />
+                <polygon points="610,188 672,219 672,265 610,234" fill="#0F766E" />
+                <polygon points="672,219 734,188 734,234 672,265" fill="#0B192C" />
+                <line x1="610" y1="203" x2="672" y2="234" stroke="#5EEAD4" strokeWidth="1.5" />
+                <line x1="672" y1="234" x2="734" y2="203" stroke="#38BDF8" strokeWidth="1.5" />
+                <line x1="610" y1="218" x2="672" y2="249" stroke="#5EEAD4" strokeWidth="1.5" />
+                <line x1="672" y1="249" x2="734" y2="218" stroke="#38BDF8" strokeWidth="1.5" />
+                <polygon points="596,231 628,247 628,265 596,249" fill="#F97316" />
+                <polygon points="628,247 644,239 644,257 628,265" fill="#EA580C" />
+                <polygon points="654,275 714,245 728,252 668,282" fill="#FFFFFF" stroke="#334155" strokeWidth="1" />
+                <polygon points="654,275 668,282 668,298 654,291" fill="#E2E8F0" />
+                <polygon points="668,282 728,252 728,268 668,298" fill="#CBD5E1" />
+                <polygon points="716,249 732,257 732,271 716,263" fill="#DC2626" />
               </g>
-              <text x="672" y="346" textAnchor="middle" fontSize="14" fontWeight="900" fill="#DC2626">
-                ENTREPRISE · RUNIPSYS
+              <text x="672" y="352" textAnchor="middle" fontSize="14" fontWeight="900" fill="#DC2626">
+                {fluxTexts.centerTitle}
               </text>
-              <text x="672" y="363" textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#1E293B">
+              <text x="672" y="369" textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#1E293B">
                 {enterpriseResult.pointsCdeMonth} pts/m · BE FR/CN {enterpriseResult.beLoadPct}% · Suzhou {enterpriseResult.suzhouLoadPct}% · FR/PT {enterpriseResult.europeAssemblyLoadPct}%
               </text>
               {(() => {
@@ -1084,16 +1492,16 @@ export function FluxSchemaView({
                 const cEu = statusColors(nodeLoadById.europe_shop.status);
                 return (
                   <g>
-                    <rect x="550" y="70" width="84" height="24" rx="5" fill={cBe.bg} stroke={cBe.stroke} strokeWidth="1.3" />
-                    <text x="592" y="86" textAnchor="middle" fontSize="10" fontWeight="800" fill={cBe.text}>
+                    <rect x="550" y="76" width="84" height="24" rx="5" fill={cBe.bg} stroke={cBe.stroke} strokeWidth="1.3" />
+                    <text x="592" y="92" textAnchor="middle" fontSize="10" fontWeight="800" fill={cBe.text}>
                       BE {nodeLoadById.be.loadPct}%
                     </text>
-                    <rect x="639" y="70" width="86" height="24" rx="5" fill={cSz.bg} stroke={cSz.stroke} strokeWidth="1.3" />
-                    <text x="682" y="86" textAnchor="middle" fontSize="10" fontWeight="800" fill={cSz.text}>
+                    <rect x="639" y="76" width="86" height="24" rx="5" fill={cSz.bg} stroke={cSz.stroke} strokeWidth="1.3" />
+                    <text x="682" y="92" textAnchor="middle" fontSize="10" fontWeight="800" fill={cSz.text}>
                       Suzhou {nodeLoadById.suzhou.loadPct}%
                     </text>
-                    <rect x="730" y="70" width="82" height="24" rx="5" fill={cEu.bg} stroke={cEu.stroke} strokeWidth="1.3" />
-                    <text x="771" y="86" textAnchor="middle" fontSize="10" fontWeight="800" fill={cEu.text}>
+                    <rect x="730" y="76" width="82" height="24" rx="5" fill={cEu.bg} stroke={cEu.stroke} strokeWidth="1.3" />
+                    <text x="771" y="92" textAnchor="middle" fontSize="10" fontWeight="800" fill={cEu.text}>
                       FR/PT {nodeLoadById.europe_shop.loadPct}%
                     </text>
                   </g>
@@ -1104,45 +1512,45 @@ export function FluxSchemaView({
             {/* BIDIRECTIONAL ARROW RUNIPSYS <-> MOULISTE */}
             <g>
               <path
-                d="M 796 252 L 814 238 L 814 247 L 838 247 L 838 238 L 856 252 L 838 266 L 838 257 L 814 257 L 814 266 Z"
+                d="M 796 258 L 814 244 L 814 253 L 838 253 L 838 244 L 856 258 L 838 272 L 838 263 L 814 263 L 814 272 Z"
                 fill="#F97316"
                 stroke="#9A3412"
                 strokeWidth="1.2"
               />
-              <text x="826" y="224" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#C2410C">
-                Expé CN→EU
+              <text x="826" y="226" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#C2410C">
+                {fluxTexts.arrowExpeLine1}
               </text>
-              <text x="826" y="233" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#C2410C">
-                &amp; Indices
+              <text x="826" y="236" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#C2410C">
+                {fluxTexts.arrowExpeLine2}
               </text>
             </g>
 
             {/* MOULISTE (FR / IT / PT) */}
             <g onClick={() => onNavigateHubTab('milestones')} className="cursor-pointer">
-              <polygon points="866,252 954,208 1042,252 954,296" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.2" />
+              <polygon points="866,258 954,214 1042,258 954,302" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.2" />
               <g filter="url(#isoShadow)">
-                <polygon points="910,194 966,166 1018,192 962,220" fill="#93C5FD" stroke="#2563EB" strokeWidth="1" />
-                <polygon points="910,194 962,220 962,258 910,232" fill="#3B82F6" />
-                <polygon points="962,220 1018,192 1018,230 962,258" fill="#1D4ED8" />
-                <polygon points="922,200 950,214 950,225 922,211" fill="#DC2626" />
-                <text x="936" y="215" textAnchor="middle" fontSize="7" fontWeight="800" fill="#FFFFFF">
+                <polygon points="910,200 966,172 1018,198 962,226" fill="#93C5FD" stroke="#2563EB" strokeWidth="1" />
+                <polygon points="910,200 962,226 962,264 910,238" fill="#3B82F6" />
+                <polygon points="962,226 1018,198 1018,236 962,264" fill="#1D4ED8" />
+                <polygon points="922,206 950,220 950,231 922,217" fill="#DC2626" />
+                <text x="936" y="221" textAnchor="middle" fontSize="7" fontWeight="800" fill="#FFFFFF">
                   MOULE
                 </text>
-                <rect x="896" y="254" width="16" height="9" rx="2" fill="#0F766E" />
-                <rect x="918" y="264" width="16" height="9" rx="2" fill="#EAB308" />
+                <rect x="896" y="260" width="16" height="9" rx="2" fill="#0F766E" />
+                <rect x="918" y="270" width="16" height="9" rx="2" fill="#EAB308" />
               </g>
-              <text x="954" y="346" textAnchor="middle" fontSize="13" fontWeight="800" fill="#0F172A">
-                Mouliste (Outilleur)
+              <text x="954" y="352" textAnchor="middle" fontSize="13" fontWeight="800" fill="#0F172A">
+                {fluxTexts.moldmakerTitle}
               </text>
-              <text x="954" y="363" textAnchor="middle" fontSize="10.5" fontWeight="600" fill="#475569">
-                France · Italie · Portugal · Ind {enterpriseInput.avgClientIndices.toFixed(1)}
+              <text x="954" y="369" textAnchor="middle" fontSize="10.5" fontWeight="600" fill="#475569">
+                {fluxTexts.moldmakerSubtitle} · Ind {enterpriseInput.avgClientIndices.toFixed(1)}
               </text>
               {(() => {
                 const c = statusColors(nodeLoadById.logistics.status);
                 return (
                   <g>
-                    <rect x="884" y="70" width="140" height="24" rx="5" fill={c.bg} stroke={c.stroke} strokeWidth="1.4" />
-                    <text x="954" y="86" textAnchor="middle" fontSize="10.5" fontWeight="800" fill={c.text}>
+                    <rect x="884" y="76" width="140" height="24" rx="5" fill={c.bg} stroke={c.stroke} strokeWidth="1.4" />
+                    <text x="954" y="92" textAnchor="middle" fontSize="10.5" fontWeight="800" fill={c.text}>
                       Cycle {enterpriseResult.avgEndToEndDays} j · {c.badge}
                     </text>
                   </g>
@@ -1153,64 +1561,57 @@ export function FluxSchemaView({
             {/* BIDIRECTIONAL ARROW MOULISTE <-> TIER 1 */}
             <g>
               <path
-                d="M 1050 252 L 1068 238 L 1068 247 L 1094 247 L 1094 238 L 1112 252 L 1094 266 L 1094 257 L 1068 257 L 1068 266 Z"
+                d="M 1050 258 L 1068 244 L 1068 253 L 1094 253 L 1094 244 L 1112 258 L 1094 272 L 1094 263 L 1068 263 L 1068 272 Z"
                 fill="#F97316"
                 stroke="#9A3412"
                 strokeWidth="1.2"
               />
-              <text x="1081" y="224" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#C2410C">
-                Moule &amp;
+              <text x="1081" y="226" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#C2410C">
+                {fluxTexts.arrowSavLine1}
               </text>
-              <text x="1081" y="233" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#C2410C">
-                SAV Série
+              <text x="1081" y="236" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#C2410C">
+                {fluxTexts.arrowSavLine2}
               </text>
             </g>
 
             {/* FAR RIGHT: TIER 1 / ÉQUIPEMENTIER RANG 1 — USINE D'INJECTION PLASTIQUE */}
             <g onClick={() => onNavigateHubTab('kpis')} className="cursor-pointer">
-              <polygon points="1120,252 1234,198 1348,252 1234,306" fill="#ECFDF5" stroke="#059669" strokeWidth="1.5" />
+              <polygon points="1120,258 1234,204 1348,258 1234,312" fill="#ECFDF5" stroke="#059669" strokeWidth="1.5" />
               <g filter="url(#isoShadow)">
-                {/* Twin Resin Silos (PA66 / PP) */}
-                <rect x="1152" y="152" width="16" height="58" rx="4" fill="#94A3B8" stroke="#475569" strokeWidth="1" />
-                <ellipse cx="1160" cy="152" rx="8" ry="3.5" fill="#CBD5E1" stroke="#475569" strokeWidth="0.9" />
-                <rect x="1174" y="144" width="16" height="62" rx="4" fill="#CBD5E1" stroke="#475569" strokeWidth="1" />
-                <ellipse cx="1182" cy="144" rx="8" ry="3.5" fill="#E2E8F0" stroke="#475569" strokeWidth="0.9" />
+                <rect x="1152" y="158" width="16" height="58" rx="4" fill="#94A3B8" stroke="#475569" strokeWidth="1" />
+                <ellipse cx="1160" cy="158" rx="8" ry="3.5" fill="#CBD5E1" stroke="#475569" strokeWidth="0.9" />
+                <rect x="1174" y="150" width="16" height="62" rx="4" fill="#CBD5E1" stroke="#475569" strokeWidth="1" />
+                <ellipse cx="1182" cy="150" rx="8" ry="3.5" fill="#E2E8F0" stroke="#475569" strokeWidth="0.9" />
 
-                {/* Large Industrial Injection Molding Factory (Multi-bay sawtooth roof) */}
-                <polygon points="1168,202 1234,170 1306,204 1240,236" fill="#6EE7B7" stroke="#047857" strokeWidth="1.1" />
-                {/* Sawtooth Skylights */}
-                <polygon points="1188,192 1218,178 1218,166 1188,180" fill="#E2E8F0" stroke="#64748B" strokeWidth="0.8" />
-                <polygon points="1220,208 1250,194 1250,182 1220,196" fill="#E2E8F0" stroke="#64748B" strokeWidth="0.8" />
-                {/* Plant Walls */}
-                <polygon points="1168,202 1240,236 1240,272 1168,238" fill="#10B981" />
-                <polygon points="1240,236 1306,204 1306,240 1240,272" fill="#047857" />
-                {/* Injection Press Bays (3 press gates) */}
-                <polygon points="1176,224 1192,232 1192,248 1176,240" fill="#064E3B" />
-                <polygon points="1198,234 1214,242 1214,258 1198,250" fill="#064E3B" />
-                <polygon points="1220,244 1234,251 1234,267 1220,260" fill="#064E3B" />
-                {/* Plant Windows */}
-                <polygon points="1252,236 1272,226 1272,240 1252,250" fill="#D1FAE5" />
-                <polygon points="1280,222 1298,213 1298,227 1280,236" fill="#D1FAE5" />
-                {/* Finished OEM Shipping Truck */}
-                <polygon points="1246,268 1286,248 1298,254 1258,274" fill="#FFFFFF" stroke="#334155" strokeWidth="0.9" />
-                <polygon points="1246,268 1258,274 1258,284 1246,278" fill="#CBD5E1" />
-                <polygon points="1288,250 1302,256 1302,266 1288,260" fill="#0284C7" />
+                <polygon points="1168,208 1234,176 1306,210 1240,242" fill="#6EE7B7" stroke="#047857" strokeWidth="1.1" />
+                <polygon points="1188,198 1218,184 1218,172 1188,186" fill="#E2E8F0" stroke="#64748B" strokeWidth="0.8" />
+                <polygon points="1220,214 1250,200 1250,188 1220,202" fill="#E2E8F0" stroke="#64748B" strokeWidth="0.8" />
+                <polygon points="1168,208 1240,242 1240,278 1168,244" fill="#10B981" />
+                <polygon points="1240,242 1306,210 1306,246 1240,278" fill="#047857" />
+                <polygon points="1176,230 1192,238 1192,254 1176,246" fill="#064E3B" />
+                <polygon points="1198,240 1214,248 1214,264 1198,256" fill="#064E3B" />
+                <polygon points="1220,250 1234,257 1234,273 1220,266" fill="#064E3B" />
+                <polygon points="1252,242 1272,232 1272,246 1252,256" fill="#D1FAE5" />
+                <polygon points="1280,228 1298,219 1298,233 1280,242" fill="#D1FAE5" />
+                <polygon points="1246,274 1286,254 1298,260 1258,280" fill="#FFFFFF" stroke="#334155" strokeWidth="0.9" />
+                <polygon points="1246,274 1258,280 1258,290 1246,284" fill="#CBD5E1" />
+                <polygon points="1288,256 1302,262 1302,272 1288,266" fill="#0284C7" />
               </g>
 
-              <text x="1234" y="346" textAnchor="middle" fontSize="13" fontWeight="900" fill="#065F46">
-                TIER 1 · Équipementier Rang 1
+              <text x="1234" y="352" textAnchor="middle" fontSize="13" fontWeight="900" fill="#065F46">
+                {fluxTexts.tier1Title}
               </text>
-              <text x="1234" y="363" textAnchor="middle" fontSize="10.2" fontWeight="700" fill="#334155">
-                Usine Plastique Injection → OEM
+              <text x="1234" y="369" textAnchor="middle" fontSize="10.2" fontWeight="700" fill="#334155">
+                {fluxTexts.tier1Subtitle}
               </text>
-              <text x="1234" y="376" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#64748B">
-                OP Mobility · Forvia · Stellantis · Valeo
+              <text x="1234" y="382" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#64748B">
+                {fluxTexts.tier1Clients}
               </text>
 
               <g>
                 <rect
                   x="1162"
-                  y="70"
+                  y="76"
                   width="144"
                   height="24"
                   rx="5"
@@ -1220,7 +1621,7 @@ export function FluxSchemaView({
                 />
                 <text
                   x="1234"
-                  y="86"
+                  y="92"
                   textAnchor="middle"
                   fontSize="10.5"
                   fontWeight="800"
@@ -1234,35 +1635,29 @@ export function FluxSchemaView({
             {/* LEGEND FOR ORANGE DOUBLE ARROW */}
             <g>
               <path
-                d="M 465 432 L 477 424 L 477 429 L 503 429 L 503 424 L 515 432 L 503 440 L 503 435 L 477 435 L 477 440 Z"
+                d="M 415 438 L 427 430 L 427 435 L 453 435 L 453 430 L 465 438 L 453 446 L 453 441 L 427 441 L 427 446 Z"
                 fill="#F97316"
                 stroke="#9A3412"
                 strokeWidth="1"
               />
-              <text x="525" y="436" fontSize="11" fontWeight="700" fill="#334155">
-                Flux bilatéraux : Physique, Transport &amp; Information (CEGID ↔ R-Project ↔ Fournisseurs CN/EU ↔ Mouliste / TIER 1)
+              <text x="475" y="442" fontSize="11" fontWeight="700" fill="#334155">
+                {fluxTexts.bilateralLegend}
               </text>
             </g>
 
-            {/* BOTTOM GIANT SKY-BLUE ARROW: <- FLUX D'INFORMATIONS */}
+            {/* BOTTOM GIANT SKY-BLUE ARROW: <- FLUX D'INFORMATIONS (Auto-wrapping inside arrow) */}
             <g>
               <path
-                d="M 1352 460 L 90 460 L 90 448 L 24 474 L 90 500 L 90 488 L 1352 488 Z"
+                d="M 1352 464 L 90 464 L 90 452 L 24 482 L 90 512 L 90 500 L 1352 500 Z"
                 fill="url(#isoBottomInfo)"
                 stroke="#0284C7"
                 strokeWidth="1.8"
               />
-              <text
-                x="705"
-                y="479"
-                textAnchor="middle"
-                fontSize="13.5"
-                fontWeight="800"
-                fill="#0C4A6E"
-                letterSpacing="0.5"
-              >
-                ← FLUX D&apos;INFORMATIONS (Commande TIER 1 / Mouliste · Tri Resp. BE · Boucles Indices · Prénomenclature · Achats Chine &amp; Europe)
-              </text>
+              <foreignObject x="96" y="465" width="1244" height="34">
+                <div className="w-full h-full flex items-center justify-center text-center text-[12.5px] font-extrabold text-[#0C4A6E] tracking-wide leading-tight px-2">
+                  {fluxTexts.bottomInfoArrow}
+                </div>
+              </foreignObject>
             </g>
           </svg>
         </div>
@@ -1271,12 +1666,21 @@ export function FluxSchemaView({
       {/* SECTION B: CARTOGRAPHIE OPÉRATIONNELLE R-PROJECT & BOUCLES DE VALIDATION */}
       <section className="bg-white border border-slate-300 rounded-xl p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-extrabold text-slate-950 flex items-center gap-2">
-              <Layers className="w-4 h-4 text-indigo-700" />
-              3. Cartographie Opérationnelle R-Project : Tri BE, Boucles de Validation &amp; Routage Suzhou / Europe
-            </h3>
-            <p className="text-xs text-slate-600">
+          <div className="flex-1">
+            {editPhrasesMode ? (
+              <input
+                type="text"
+                value={fluxTexts.section3Title}
+                onChange={(e) => handleUpdateFluxText('section3Title', e.target.value)}
+                className="w-full px-2.5 py-1 text-sm font-extrabold text-slate-950 bg-slate-50 border border-indigo-400 rounded-md"
+              />
+            ) : (
+              <h3 className="text-sm font-extrabold text-slate-950 flex items-center gap-2">
+                <Layers className="w-4 h-4 text-indigo-700" />
+                <span>{fluxTexts.section3Title}</span>
+              </h3>
+            )}
+            <p className="text-xs text-slate-600 mt-0.5">
               Les pastilles sur chaque bloc reflètent en temps réel l’avancement de l’affaire connectée ({connectedProject?.refCode}).
             </p>
           </div>
@@ -1566,7 +1970,7 @@ export function FluxSchemaView({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-5 gap-2.5">
-            {VALIDATION_LOOPS.map((lp) => {
+            {validationLoops.map((lp) => {
               const active = selectedLoop.id === lp.id;
               return (
                 <button
@@ -1599,15 +2003,42 @@ export function FluxSchemaView({
           <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
             <div>
               <span className="font-bold text-amber-950 block">Déclencheur R-Project ({selectedLoop.code}) :</span>
-              <span className="font-mono text-slate-800">{selectedLoop.rProjectTrigger}</span>
+              {editPhrasesMode ? (
+                <input
+                  type="text"
+                  value={selectedLoop.rProjectTrigger}
+                  onChange={(e) => handleUpdateSelectedLoop({ rProjectTrigger: e.target.value })}
+                  className="w-full mt-1 px-2 py-1 bg-white border border-amber-300 rounded font-mono text-slate-900"
+                />
+              ) : (
+                <span className="font-mono text-slate-800">{selectedLoop.rProjectTrigger}</span>
+              )}
             </div>
             <div>
               <span className="font-bold text-red-800 block">Risque de blocage :</span>
-              <span className="text-slate-800">{selectedLoop.blockingRisk}</span>
+              {editPhrasesMode ? (
+                <input
+                  type="text"
+                  value={selectedLoop.blockingRisk}
+                  onChange={(e) => handleUpdateSelectedLoop({ blockingRisk: e.target.value })}
+                  className="w-full mt-1 px-2 py-1 bg-white border border-red-300 rounded text-slate-900"
+                />
+              ) : (
+                <span className="text-slate-800">{selectedLoop.blockingRisk}</span>
+              )}
             </div>
             <div>
               <span className="font-bold text-emerald-900 block">Parade experte :</span>
-              <span className="text-slate-900 font-medium">{selectedLoop.mitigation}</span>
+              {editPhrasesMode ? (
+                <input
+                  type="text"
+                  value={selectedLoop.mitigation}
+                  onChange={(e) => handleUpdateSelectedLoop({ mitigation: e.target.value })}
+                  className="w-full mt-1 px-2 py-1 bg-white border border-emerald-300 rounded text-slate-900 font-medium"
+                />
+              ) : (
+                <span className="text-slate-900 font-medium">{selectedLoop.mitigation}</span>
+              )}
             </div>
           </div>
         </div>
@@ -1616,16 +2047,33 @@ export function FluxSchemaView({
       {/* SECTION C: CROISEMENT TEMPS D'ÉTUDE BE × BOUCLES VALIDATION × CHEMIN CRITIQUE */}
       <section className="bg-white border border-slate-300 rounded-xl p-5 space-y-5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 border-b border-slate-200 pb-3">
-          <div>
-            <h3 className="text-sm font-extrabold text-slate-950 flex items-center gap-2">
-              <Clock className="w-4 h-4 text-sky-700" />
-              4. Croisement Temps d’Étude BE × Complexité × Boucles de Validation × Délai Global
-            </h3>
-            <p className="text-xs text-slate-600">
-              Modèle quantitatif croisant charge ingénierie (Tech Pro / Vérificateur), allers-retours Indices client, Prénomenclature anticipée et route Suzhou / Europe.
-            </p>
+          <div className="flex-1 space-y-1">
+            {editPhrasesMode ? (
+              <div className="space-y-1.5">
+                <input
+                  type="text"
+                  value={fluxTexts.section4Title}
+                  onChange={(e) => handleUpdateFluxText('section4Title', e.target.value)}
+                  className="w-full px-2.5 py-1 text-sm font-extrabold text-slate-950 bg-slate-50 border border-sky-400 rounded-md"
+                />
+                <input
+                  type="text"
+                  value={fluxTexts.section4Subtitle}
+                  onChange={(e) => handleUpdateFluxText('section4Subtitle', e.target.value)}
+                  className="w-full px-2.5 py-1 text-xs text-slate-700 bg-slate-50 border border-slate-300 rounded-md"
+                />
+              </div>
+            ) : (
+              <>
+                <h3 className="text-sm font-extrabold text-slate-950 flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-sky-700" />
+                  <span>{fluxTexts.section4Title}</span>
+                </h3>
+                <p className="text-xs text-slate-600">{fluxTexts.section4Subtitle}</p>
+              </>
+            )}
           </div>
-          <span className="text-xs font-mono font-bold text-sky-800">
+          <span className="text-xs font-mono font-bold text-sky-800 shrink-0">
             Synchronisé sur {studyInput.nozzleCount} pts · {studyInput.diClass}
           </span>
         </div>
@@ -1634,17 +2082,34 @@ export function FluxSchemaView({
           {/* Left: Simulator Controls (4 cols) */}
           <div className="lg:col-span-4 bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3 text-xs">
             <div>
-              <div className="flex items-center justify-between mb-1">
+              <div className="flex items-center justify-between gap-2 mb-1">
                 <span className="font-bold text-slate-800">Nombre de points (buses)</span>
-                <span className="font-mono font-extrabold text-sky-800">
-                  {studyInput.nozzleCount} pts
-                </span>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    min={1}
+                    max={64}
+                    step={1}
+                    value={studyInput.nozzleCount}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (!Number.isNaN(val)) {
+                        setStudyInput((prev) => ({
+                          ...prev,
+                          nozzleCount: Math.max(1, Math.min(64, val)),
+                        }));
+                      }
+                    }}
+                    className="w-14 px-1.5 py-0.5 text-right font-mono font-extrabold text-sky-900 bg-white border border-sky-300 rounded tabular-nums"
+                  />
+                  <span className="font-mono font-extrabold text-sky-800">pts</span>
+                </div>
               </div>
               <input
                 type="range"
                 min={1}
                 max={32}
-                value={studyInput.nozzleCount}
+                value={Math.min(32, studyInput.nozzleCount)}
                 onChange={(e) =>
                   setStudyInput((prev) => ({ ...prev, nozzleCount: Number(e.target.value) }))
                 }

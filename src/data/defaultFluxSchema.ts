@@ -231,7 +231,7 @@ export const DEFAULT_FLUX_NODES: FluxNode[] = [
     fillHex: 'DBEAFE',
     borderHex: '2563EB',
     scenarios: ['all', 'europe', 'mixed'],
-    linkedHubTab: 'twin',
+    linkedHubTab: 'milestones',
   },
   {
     id: 'be-cn',
@@ -247,7 +247,7 @@ export const DEFAULT_FLUX_NODES: FluxNode[] = [
     fillHex: 'FEF3C7',
     borderHex: 'D97706',
     scenarios: ['all', 'china_suzhou', 'mixed'],
-    linkedHubTab: 'twin',
+    linkedHubTab: 'milestones',
   },
   {
     id: 'client-loop',
@@ -1090,5 +1090,84 @@ export function computeEnterpriseTwin(input: EnterpriseTwinInput): EnterpriseTwi
     nodeLoads,
   };
 }
+
+export interface FluxCustomTexts {
+  headerTitle: string;
+  headerSubtitle: string;
+  simTitle: string;
+  simSubtitle: string;
+  isoTitle: string;
+  isoSubtitle: string;
+  topPhysicalArrow: string;
+  bottomInfoArrow: string;
+  bilateralLegend: string;
+  cnSupplierTitle: string;
+  cnSupplierSubtitle: string;
+  cnTransportTitle: string;
+  cnTransportImpactTag: string;
+  euSupplierTitle: string;
+  euSupplierSubtitle: string;
+  euTransportTitle: string;
+  euTransportSubtitle: string;
+  centerTitle: string;
+  moldmakerTitle: string;
+  moldmakerSubtitle: string;
+  tier1Title: string;
+  tier1Subtitle: string;
+  tier1Clients: string;
+  arrowExpeLine1: string;
+  arrowExpeLine2: string;
+  arrowSavLine1: string;
+  arrowSavLine2: string;
+  section3Title: string;
+  section4Title: string;
+  section4Subtitle: string;
+}
+
+export const DEFAULT_FLUX_CUSTOM_TEXTS: FluxCustomTexts = {
+  headerTitle:
+    'Jumeau Numérique de l’Entreprise (Le Flux) : Supply Chain, Suivi BE & KPI Live',
+  headerSubtitle:
+    'Pilotez les 2 flux fournisseurs (Chine ~2 j + Transport CN→EU vs Europe 2–6 mois), l’ingénierie BE, la fabrication Suzhou/FR/PT, le Mouliste et l’Usine Plastique Injection TIER 1 (Équipementier Rang 1) avec export PowerPoint 5 diapositives.',
+  simTitle:
+    '1. Simulateur Jumeau Entreprise (Appros Chine / Europe, Transport & Charge)',
+  simSubtitle:
+    'Ajustez le mix fournisseurs Chine (2 j) vs Europe (2–6 mois), le mode de transport CN→EU, l’effectif BE et la capacité atelier pour visualiser l’impact sur les délais, les coûts transport et le goulot.',
+  isoTitle:
+    '2. Schéma Visuel Isométrique : Double Appro Chine (~2 j) / Europe (2–6 mois) · Transport · RUNIPSYS · TIER 1 Usine Injection',
+  isoSubtitle:
+    'Visualisation dynamique des deux filières d’approvisionnement (Chine vs Europe), du poids décisif du transport, du cœur RUNIPSYS, du Mouliste et de l’Usine d’Injection Plastique TIER 1 (Équipementier Rang 1).',
+  topPhysicalArrow:
+    'FLUX PHYSIQUES → (Fournisseurs Chine 2 j & Europe 2–6 mois · Transport Mer/Air/Route · Montage RUNIPSYS · Mouliste · Usine Injection TIER 1)',
+  bottomInfoArrow:
+    '← FLUX D’INFORMATIONS (Commande TIER 1 / Mouliste · Tri Resp. BE · Boucles Indices · Prénomenclature · Achats Chine & Europe)',
+  bilateralLegend:
+    'Flux bilatéraux : Physique, Transport & Information (CEGID ↔ R-Project ↔ Fournisseurs CN/EU ↔ Mouliste / TIER 1)',
+  cnSupplierTitle: 'Fournisseurs Chinois',
+  cnSupplierSubtitle: 'YUDO Suzhou · Aciers/Composants CN',
+  cnTransportTitle: 'Transport Chine → Europe',
+  cnTransportImpactTag: 'Fort impact',
+  euSupplierTitle: 'Fournisseurs Européens',
+  euSupplierSubtitle: 'France / UE · Aciers 1.2312 · Traitements',
+  euTransportTitle: 'Transport Route EU',
+  euTransportSubtitle: 'Transit court 2–4 j (coût modéré)',
+  centerTitle: 'ENTREPRISE · RUNIPSYS',
+  moldmakerTitle: 'Mouliste (Outilleur)',
+  moldmakerSubtitle: 'France · Italie · Portugal',
+  tier1Title: 'TIER 1 · Équipementier Rang 1',
+  tier1Subtitle: 'Usine Plastique Injection → OEM',
+  tier1Clients: 'OP Mobility · Forvia · Stellantis · Valeo',
+  arrowExpeLine1: 'Expé CN→EU',
+  arrowExpeLine2: '& Indices',
+  arrowSavLine1: 'Moule &',
+  arrowSavLine2: 'SAV Série',
+  section3Title:
+    '3. Cartographie Opérationnelle R-Project : Tri BE, Boucles de Validation & Routage Suzhou / Europe',
+  section4Title:
+    '4. Croisement Temps d’Étude BE × Complexité × Boucles de Validation × Délai Global',
+  section4Subtitle:
+    'Modèle quantitatif croisant charge ingénierie (Tech Pro / Vérificateur), allers-retours Indices client, Prénomenclature anticipée et route Suzhou / Europe.',
+};
+
 
 
