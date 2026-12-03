@@ -119,18 +119,18 @@ export async function exportFluxSchemaToPptx({
   };
 
   // =========================================================================
-  // SLIDE 1: ARCHITECTURE SUPPLY CHAIN GLOBALE (RANG 2 <-> RUNIPSYS <-> OEM)
+  // SLIDE 1: ARCHITECTURE SUPPLY CHAIN GLOBALE (APPROS CN/EU + TRANSPORT <-> RUNIPSYS <-> TIER 1 INJECTION)
   // =========================================================================
   const s1 = pptx.addSlide();
   addHeader(
     s1,
-    'RUNIPSYS — Architecture Supply Chain Globale : Double Flux Physique & Informationnel',
+    'RUNIPSYS — Architecture Supply Chain Globale : Double Flux Chine / Europe & TIER 1 Injection',
     `R-Project 2018 ↔ CEGID V16 ↔ Jumeau Numérique · Affaire focus : ${selectedProjectLabel} · ${dateStr}`,
     '1 / 5'
   );
 
   // Top Macro Arrow: FLUX PHYSIQUES
-  s1.addText('FLUX PHYSIQUES (Matières, Composants, Usinage Suzhou/FR, Montages & Expéditions Client)', {
+  s1.addText('FLUX PHYSIQUES (Appros Chine ~2 j + Transport CN→EU & Appros Europe 2–6 mois · Montage · Mouliste · Usine Injection TIER 1)', {
     shape: 'rightArrow',
     x: 0.45,
     y: 0.86,
@@ -140,7 +140,7 @@ export async function exportFluxSchemaToPptx({
     line: { color: 'CA8A04', width: 1.4 },
     align: 'center',
     valign: 'middle',
-    fontSize: 11,
+    fontSize: 10.5,
     bold: true,
     color: '713F12',
     fontFace: 'Calibri',
@@ -149,22 +149,22 @@ export async function exportFluxSchemaToPptx({
   // 5 Multi-tier Network Pillars
   const tiers = [
     {
-      badge: 'Fournisseurs Rang 2',
-      badgeColor: '64748B',
-      fill: 'F1F5F9',
-      border: '475569',
-      title: 'Aciéries & Sous-traitants',
+      badge: 'Fournisseurs Chinois + EU',
+      badgeColor: 'D97706',
+      fill: 'FFFBEB',
+      border: 'B45309',
+      title: '2 Filières d’Approvisionnement',
       items:
-        '• Aciers 1.2312 / 1.2344 / 304L\n• Cartouches & Résistances\n• Connecteurs & Joints HP\n• Traitement thermique / DLC',
+        '• Chine (YUDO Suzhou) : Appro ~2 j\n• Europe (France / UE) : Appro 2 à 6 mois\n• Aciers 1.2312 / 304L, résistances\n• Prénomenclature anticipée dès Ind A',
     },
     {
-      badge: 'Fournisseurs Rang 1',
-      badgeColor: '7C3AED',
-      fill: 'F5F3FF',
-      border: '6D28D9',
-      title: 'Partenaires & Appros Clés',
+      badge: 'Transport & Transit CN→EU',
+      badgeColor: '0284C7',
+      fill: 'F0F9FF',
+      border: '0369A1',
+      title: 'Poids Délai & Coût Transport',
       items:
-        '• YUDO Suzhou (Chine)\n• FP Hydraulique / ALP Hydro\n• Electro-Savoie / Aldiance\n• Stock Mini & Stock Chine',
+        '• Maritime CN→EU : ~35 j (coût modéré)\n• Mixte : ~18 j / Aérien urgence : ~6 j\n• Route Europe : 2–4 j (coût faible)\n• Arbitrage OTD vs coût logistique',
     },
     {
       badge: 'ENTREPRISE · RUNIPSYS',
@@ -173,25 +173,25 @@ export async function exportFluxSchemaToPptx({
       border: '1D4ED8',
       title: 'Cœur Ingénierie & Indus.',
       items:
-        '• Commerce EU & Chine\n• Resp. BE (Tri) → BE FR / BE CN\n• Prénomenclature & Lancement FR\n• Atelier FR · Suzhou · PT',
+        '• Commerce EU & Chine\n• Resp. BE (Tri) → BE FR / BE CN\n• Pôle Lancement FR & Achats\n• Usinage & Montage FR · Suzhou · PT',
     },
     {
-      badge: 'Client Rang 1 (Mouliste)',
-      badgeColor: '0F766E',
+      badge: 'Mouliste (Outilleur)',
+      badgeColor: '2563EB',
+      fill: 'EFF6FF',
+      border: '1D4ED8',
+      title: 'Moulistes FR / IT / PT',
+      items:
+        '• France, Portugal, Italie, EU\n• Échanges Indices 0/A/B/C\n• Envoi Plaque Moule RSI\n• Intégration bloc chaud & essais',
+    },
+    {
+      badge: 'TIER 1 · Équipementier Rang 1',
+      badgeColor: '059669',
       fill: 'ECFDF5',
-      border: '059669',
-      title: 'Moulistes Europe & Asie',
+      border: '047857',
+      title: 'Usine Plastique Injection → OEM',
       items:
-        '• France, Portugal, Italie, EU\n• Échanges Indices 0/A/B/C\n• Envoi Plaque Moule RSI\n• Montage final & Essais',
-    },
-    {
-      badge: 'Client Rang 2 (OEM)',
-      badgeColor: '15803D',
-      fill: 'F0FDF4',
-      border: '16A34A',
-      title: 'Transformateur & OEM',
-      items:
-        '• Stellantis, Forvia, OP Mobility\n• Nominalplas, Simoldes, Valeo\n• Cahier des charges résine\n• Production série & SAV',
+        '• OP Mobility, Forvia, Valeo, Stellantis\n• Presses injection & silos résine\n• Cahier des charges matière / bar\n• Production série, OTD & SAV',
     },
   ];
 

@@ -12,6 +12,7 @@ export type BuiltinRouteId =
   | 'operations'
   | 'my-scope'
   | 'company'
+  | 'company-finance'
   | 'industry-40'
   | 'custom-app';
 
@@ -28,7 +29,8 @@ export type AppIconName =
   | 'cpu'
   | 'globe'
   | 'activity'
-  | 'compass';
+  | 'compass'
+  | 'trending-up';
 
 export interface CustomFormulaVariable {
   id: string;

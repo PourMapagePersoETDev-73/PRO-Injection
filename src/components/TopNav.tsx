@@ -19,6 +19,7 @@ const NAV_ITEMS: { id: Exclude<BuiltinRouteId, 'custom-app'>; label: string }[] 
   { id: 'thermobar', label: 'ThermoBar' },
   { id: 'modeler-3d', label: '3D' },
   { id: 'operations', label: 'Ordo & Jumeau' },
+  { id: 'company-finance', label: 'Rentabilité' },
   { id: 'my-scope', label: 'Mon Rôle & Flux' },
   { id: 'company', label: 'Groupe & Énergie' },
 ];

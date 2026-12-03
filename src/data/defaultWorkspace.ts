@@ -157,6 +157,21 @@ export const DEFAULT_APPS: LauncherAppItem[] = [
     createdAt: '2026-01-10T09:13:00.000Z',
   },
   {
+    id: 'app-company-finance',
+    title: 'Gestion d’Entreprise & Rentabilité',
+    subtitle: 'Masse salariale, bâtiment, exploitation & point mort',
+    description:
+      'Simulateur dynamique de gestion : chiffre d’affaires, achats & transport CN/EU, charge salariale 4 pôles, coûts bâtiment, OPEX CNC, cascade P&L et seuil de rentabilité.',
+    category: 'Gestion',
+    icon: 'trending-up',
+    accentColor: '#0284C7',
+    isBuiltin: true,
+    builtinRoute: 'company-finance',
+    pinned: true,
+    kind: 'builtin',
+    createdAt: '2026-01-10T09:13:30.000Z',
+  },
+  {
     id: 'app-company',
     title: 'Groupe RUNIPSYS, Atelier & Énergie',
     subtitle: 'Comparatif élec/hydraulique, usine Méry & parc CNC',

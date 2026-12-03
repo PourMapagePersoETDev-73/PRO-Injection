@@ -810,18 +810,31 @@ export function computeStudyCrossAnalysis(input: StudyCrossInput): StudyCrossRes
   };
 }
 
+export type ChinaTransportMode = 'sea' | 'mixed' | 'air';
+
 export interface EnterpriseTwinInput {
   ordersPointsPerMonth: number; // 40..340 pts/mois (R-Project Nombre de points/mois)
-  chinaSharePct: number; // 0..100% routés vers Chine / Suzhou / Mixte
+  chinaSharePct: number; // 0..100% routés vers Fournisseurs & Montage Chine / Suzhou
   beEngineersCount: number; // 2..10 Tech Pro BE (FR + CN)
   avgClientIndices: number; // 0..3 boucles Indices client
   earlyPreBomPct: number; // 0..100% dossiers avec prénomenclature anticipée
-  supplierServicePct: number; // 60..100% taux service Fournisseurs Rang 1 / Stock
+  supplierServicePct: number; // 60..100% taux service Fournisseurs / Stock
   workshopCapacityPct: number; // 60..140% capacité Montage FR + PT + Suzhou
+  chinaSupplierLeadDays: number; // 1..10 jours (ex. 2 j Chine)
+  chinaTransportMode: ChinaTransportMode; // Maritime 35j, Mixte 18j, Aérien 6j
+  europeSupplierLeadMonths: number; // 2.0..6.0 mois (France / Europe)
 }
 
 export interface EnterpriseTwinNodeLoad {
-  id: 'tier2' | 'tier1' | 'be' | 'client_loop' | 'suzhou' | 'europe_shop' | 'logistics';
+  id:
+    | 'suppliers_cn'
+    | 'suppliers_eu'
+    | 'transport_cn'
+    | 'be'
+    | 'client_loop'
+    | 'suzhou'
+    | 'europe_shop'
+    | 'logistics';
   label: string;
   loadPct: number;
   status: 'fluide' | 'tendu' | 'sature';
@@ -844,6 +857,10 @@ export interface EnterpriseTwinResult {
   shortageRatePct: number;
   preBomGainDays: number;
   clientWaitDays: number;
+  chinaTransitDays: number;
+  chinaTotalApproTransportDays: number;
+  europeTotalApproTransportDays: number;
+  transportCostPerSystemEur: number;
   avgEndToEndDays: number;
   projectedOtdPct: number;
   fncRiskPct: number;
@@ -861,6 +878,9 @@ export const DEFAULT_ENTERPRISE_TWIN_INPUT: EnterpriseTwinInput = {
   earlyPreBomPct: 75,
   supplierServicePct: 88,
   workshopCapacityPct: 100,
+  chinaSupplierLeadDays: 2,
+  chinaTransportMode: 'sea',
+  europeSupplierLeadMonths: 3.5,
 };
 
 export function computeEnterpriseTwin(input: EnterpriseTwinInput): EnterpriseTwinResult {
@@ -874,16 +894,47 @@ export function computeEnterpriseTwin(input: EnterpriseTwinInput): EnterpriseTwi
   const availableBeHoursMonth = Math.max(1, input.beEngineersCount) * 145; // 145h productives/mois/Tech Pro
   const beLoadPct = Math.round((requiredBeHoursMonth / availableBeHoursMonth) * 100);
 
-  // Split Suzhou China vs Europe FR/PT
+  // Split China suppliers/Suzhou vs European suppliers/FR-PT
   const suzhouPoints = Math.round((ptsMonth * input.chinaSharePct) / 100);
   const europePoints = ptsMonth - suzhouPoints;
 
-  // Supply chain & shortages
+  // Dual supplier lead times + transport impact
+  const chinaTransitDays =
+    input.chinaTransportMode === 'air' ? 6 : input.chinaTransportMode === 'mixed' ? 18 : 35;
+  const chinaTotalApproTransportDays = Math.round(input.chinaSupplierLeadDays + chinaTransitDays);
+
+  const europeApproDays = Math.round(input.europeSupplierLeadMonths * 30);
+  const europeRouteTransportDays = 3;
+  const europeTotalApproTransportDays = europeApproDays + europeRouteTransportDays;
+
+  // Transport cost impact (€/système moyen selon mix Chine & mode fret)
+  const cnFreightPerSys =
+    input.chinaTransportMode === 'air' ? 2350 : input.chinaTransportMode === 'mixed' ? 1150 : 480;
+  const euFreightPerSys = 240;
+  const transportCostPerSystemEur = Math.round(
+    (input.chinaSharePct / 100) * cnFreightPerSys +
+      ((100 - input.chinaSharePct) / 100) * euFreightPerSys
+  );
+
+  // Supply chain & shortages (mitigated by Prénomenclature anticipée)
   const shortageRatePct = Number(
-    Math.max(1.5, (100 - input.supplierServicePct) * 0.95 + (100 - input.earlyPreBomPct) * 0.08).toFixed(1)
+    Math.max(
+      1.5,
+      (100 - input.supplierServicePct) * 0.95 +
+        (100 - input.earlyPreBomPct) * 0.08 +
+        Math.max(0, input.europeSupplierLeadMonths - 3) * 0.7
+    ).toFixed(1)
   );
   const supplyChainLoadPct = Math.round(
-    (ptsMonth / 185) * 78 + (100 - input.supplierServicePct) * 1.15 + (100 - input.earlyPreBomPct) * 0.15
+    (ptsMonth / 185) * 76 +
+      (100 - input.supplierServicePct) * 1.1 +
+      (100 - input.earlyPreBomPct) * 0.14
+  );
+  const europeSupplyLoadPct = Math.round(
+    supplyChainLoadPct * 0.65 + (input.europeSupplierLeadMonths / 6) * 32
+  );
+  const chinaSupplyLoadPct = Math.round(
+    supplyChainLoadPct * 0.72 + (input.chinaSupplierLeadDays / 10) * 14
   );
 
   // Production / Assembly loads
@@ -891,30 +942,38 @@ export function computeEnterpriseTwin(input: EnterpriseTwinInput): EnterpriseTwi
   const suzhouLoadPct = Math.round(((suzhouPoints / 95) * 82) / capFactor);
   const europeAssemblyLoadPct = Math.round(((europePoints / 115) * 84) / capFactor);
 
-  // Logistics load (China -> FR/IT/PT + final BL)
+  // Transport & Logistics saturation (heavily driven by China sea freight vs air + volume)
+  const transportCnLoadPct = Math.round(
+    (ptsMonth / 180) * 48 +
+      (input.chinaSharePct / 100) *
+        (input.chinaTransportMode === 'sea' ? 46 : input.chinaTransportMode === 'mixed' ? 32 : 20)
+  );
   const logisticsLoadPct = Math.round(
-    (ptsMonth / 180) * 65 + (input.chinaSharePct * 0.28)
+    (ptsMonth / 180) * 58 + (input.chinaSharePct / 100) * (chinaTransitDays * 0.85)
   );
 
   // Timings & OTD
-  const preBomGainDays = Number(((input.earlyPreBomPct / 100) * 6.5).toFixed(1));
+  const preBomGainDays = Number(((input.earlyPreBomPct / 100) * 18).toFixed(1));
   const clientWaitDays = Number((input.avgClientIndices * 3.4).toFixed(1));
-  const baseLeadDays =
-    20 +
-    (input.chinaSharePct / 100) * 11 +
-    clientWaitDays +
-    (shortageRatePct * 0.45) -
-    preBomGainDays +
-    Math.max(0, beLoadPct - 95) * 0.18;
-  const avgEndToEndDays = Math.round(baseLeadDays);
+  // Effective weighted supply + transport horizon (after pre-BOM anticipation & stock coverage)
+  const effectiveCnSupplyDays = input.chinaSupplierLeadDays + chinaTransitDays * 0.75;
+  const effectiveEuSupplyDays = europeTotalApproTransportDays * (1 - input.earlyPreBomPct / 150) * 0.45;
+  const weightedSupplyDays =
+    (input.chinaSharePct / 100) * effectiveCnSupplyDays +
+    ((100 - input.chinaSharePct) / 100) * effectiveEuSupplyDays;
+
+  const avgEndToEndDays = Math.round(
+    14 + clientWaitDays + weightedSupplyDays - preBomGainDays * 0.35 + Math.max(0, beLoadPct - 95) * 0.18
+  );
 
   const bottleneckPenalty =
-    Math.max(0, beLoadPct - 92) * 0.38 +
-    Math.max(0, supplyChainLoadPct - 92) * 0.32 +
-    Math.max(0, suzhouLoadPct - 95) * 0.25 +
-    Math.max(0, europeAssemblyLoadPct - 95) * 0.25;
+    Math.max(0, beLoadPct - 92) * 0.36 +
+    Math.max(0, europeSupplyLoadPct - 90) * 0.28 +
+    Math.max(0, transportCnLoadPct - 88) * 0.25 +
+    Math.max(0, suzhouLoadPct - 95) * 0.24 +
+    Math.max(0, europeAssemblyLoadPct - 95) * 0.24;
   const projectedOtdPct = Number(
-    Math.max(52, Math.min(99, 96.5 - bottleneckPenalty - shortageRatePct * 0.45)).toFixed(1)
+    Math.max(52, Math.min(99, 96.2 - bottleneckPenalty - shortageRatePct * 0.42)).toFixed(1)
   );
 
   const fncRiskPct = Number(
@@ -931,18 +990,25 @@ export function computeEnterpriseTwin(input: EnterpriseTwinInput): EnterpriseTwi
 
   const nodeLoads: EnterpriseTwinNodeLoad[] = [
     {
-      id: 'tier2',
-      label: 'Fournisseurs Rang 2 (Aciers / Composants)',
-      loadPct: Math.round(supplyChainLoadPct * 0.88),
-      status: statusOf(Math.round(supplyChainLoadPct * 0.88)),
-      detail: `Matière 1.2312 / 304L · Couverture ${Math.round(input.supplierServicePct)}%`,
+      id: 'suppliers_cn',
+      label: 'Fournisseurs Chinois (Appro ~2 j)',
+      loadPct: chinaSupplyLoadPct,
+      status: statusOf(chinaSupplyLoadPct),
+      detail: `Appro Chine ${input.chinaSupplierLeadDays} j · YUDO Suzhou`,
     },
     {
-      id: 'tier1',
-      label: 'Fournisseurs Rang 1 & Appros',
-      loadPct: supplyChainLoadPct,
-      status: statusOf(supplyChainLoadPct),
-      detail: `Manquants ${shortageRatePct}% · Pré-nomencl. ${input.earlyPreBomPct}%`,
+      id: 'transport_cn',
+      label: 'Transport Chine → Europe',
+      loadPct: transportCnLoadPct,
+      status: statusOf(transportCnLoadPct),
+      detail: `${chinaTransitDays} j transit · ${transportCostPerSystemEur} €/sys`,
+    },
+    {
+      id: 'suppliers_eu',
+      label: 'Fournisseurs Européens (Appro 2–6 mois)',
+      loadPct: europeSupplyLoadPct,
+      status: statusOf(europeSupplyLoadPct),
+      detail: `Délai FR/UE ${input.europeSupplierLeadMonths.toFixed(1)} mois (${europeTotalApproTransportDays} j)`,
     },
     {
       id: 'be',
@@ -953,7 +1019,7 @@ export function computeEnterpriseTwin(input: EnterpriseTwinInput): EnterpriseTwi
     },
     {
       id: 'client_loop',
-      label: 'Boucle Client (Indices 0→C)',
+      label: 'Boucle Mouliste / TIER 1 (Indices 0→C)',
       loadPct: Math.round(55 + input.avgClientIndices * 18),
       status: statusOf(Math.round(55 + input.avgClientIndices * 18)),
       detail: `${input.avgClientIndices.toFixed(1)} ind. moy. (+${clientWaitDays} j)`,
@@ -974,10 +1040,10 @@ export function computeEnterpriseTwin(input: EnterpriseTwinInput): EnterpriseTwi
     },
     {
       id: 'logistics',
-      label: 'Expéditions Chine → FR / IT / PT → Client',
+      label: 'Flux Expé → Mouliste → TIER 1 Injection',
       loadPct: logisticsLoadPct,
       status: statusOf(logisticsLoadPct),
-      detail: `Cycle moy. ${avgEndToEndDays} j · OTD ${projectedOtdPct}%`,
+      detail: `Cycle pondéré ${avgEndToEndDays} j · OTD ${projectedOtdPct}%`,
     },
   ];
 
@@ -986,12 +1052,13 @@ export function computeEnterpriseTwin(input: EnterpriseTwinInput): EnterpriseTwi
 
   const adviceMap: Record<EnterpriseTwinNodeLoad['id'], string> = {
     be: 'Ajouter 1 ressource BE Chine/FR ou réduire les allers-retours Indices client (< 1.2).',
-    tier1: 'Monter la Prénomenclature anticipée ≥ 85% et sécuriser le Stock Mini / Stock Chine.',
-    tier2: 'Anticiper les appros aciers 1.2312 / 304L et sécuriser les délais sous-traitants.',
-    client_loop: 'Figer la plaque client plus tôt (Envoi Plan plaque dès Ind 0) pour éviter le Stand By.',
+    suppliers_cn: 'Maintenir le Stock Mini Suzhou pour exploiter l’appro locale Chine à 2 jours.',
+    transport_cn: 'Arbitrer transport Mixte/Aérien sur les urgences ou grouper les envois maritimes hebdo.',
+    suppliers_eu: 'Déclencher la Prénomenclature dès Ind A (≥ 85%) pour absorber les 2 à 6 mois d’appro Europe.',
+    client_loop: 'Figer la plaque moule plus tôt (Envoi Plan plaque dès Ind 0) pour éviter le Stand By.',
     suzhou: 'Rééquilibrer une part de Fab Mixte vers l’atelier France / Portugal.',
     europe_shop: 'Basculer une partie des ensembles standards vers Montage Suzhou.',
-    logistics: 'Consolider les départs Chine hebdomadaires vers France, Italie et Portugal.',
+    logistics: 'Sécuriser les créneaux de transit Chine → FR/IT/PT et l’intégration chez le mouliste.',
   };
 
   return {
@@ -1010,6 +1077,10 @@ export function computeEnterpriseTwin(input: EnterpriseTwinInput): EnterpriseTwi
     shortageRatePct,
     preBomGainDays,
     clientWaitDays,
+    chinaTransitDays,
+    chinaTotalApproTransportDays,
+    europeTotalApproTransportDays,
+    transportCostPerSystemEur,
     avgEndToEndDays,
     projectedOtdPct,
     fncRiskPct,
@@ -1019,4 +1090,5 @@ export function computeEnterpriseTwin(input: EnterpriseTwinInput): EnterpriseTwi
     nodeLoads,
   };
 }
+
 

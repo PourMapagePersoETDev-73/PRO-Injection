@@ -42,6 +42,7 @@ interface LauncherViewProps {
   onOpenBending: () => void;
   onOpenLzBending: () => void;
   onOpenSafetyStock: () => void;
+  onOpenCompanyFinance: () => void;
   onOpenAddApp: () => void;
   onEditApp: (app: LauncherAppItem) => void;
   onDeleteApp: (id: string) => void;
@@ -80,6 +81,7 @@ const APP_CARD_ILLUSTRATIONS: Record<string, { src: string; fit: 'cover' | 'cont
   },
   operations: { src: logisticsFlowImg, fit: 'cover' },
   'my-scope': { src: assetUrl('/assets/runipsys/company/mery_hq.jpg'), fit: 'cover' },
+  'company-finance': { src: assetUrl('/assets/runipsys/company/mery_hq.jpg'), fit: 'cover' },
   company: { src: assetUrl('/assets/runipsys/company/mery_hq.jpg'), fit: 'cover' },
   'industry-40': { src: assetUrl('/assets/runipsys/company/machine_super_ntj.jpg'), fit: 'cover' },
   planner: {
@@ -101,6 +103,7 @@ export function LauncherView({
   onOpenBending,
   onOpenLzBending,
   onOpenSafetyStock,
+  onOpenCompanyFinance,
   onOpenAddApp,
   onEditApp,
   onDeleteApp,
@@ -211,6 +214,13 @@ export function LauncherView({
                 className="px-3.5 py-2 text-xs font-bold text-emerald-200 bg-slate-800 hover:bg-slate-700 border border-emerald-600/70 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Stock Sécurité Client →
+              </button>
+              <button
+                type="button"
+                onClick={onOpenCompanyFinance}
+                className="px-3.5 py-2 text-xs font-bold text-amber-200 bg-slate-800 hover:bg-slate-700 border border-amber-500/70 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Gestion &amp; Rentabilité →
               </button>
             </div>
           </div>

@@ -352,13 +352,14 @@ export function FluxSchemaView({
 
   const nodeLoadById = useMemo(() => {
     const map: Record<EnterpriseTwinNodeLoad['id'], EnterpriseTwinNodeLoad> = {
-      tier2: enterpriseResult.nodeLoads[0],
-      tier1: enterpriseResult.nodeLoads[1],
-      be: enterpriseResult.nodeLoads[2],
-      client_loop: enterpriseResult.nodeLoads[3],
-      suzhou: enterpriseResult.nodeLoads[4],
-      europe_shop: enterpriseResult.nodeLoads[5],
-      logistics: enterpriseResult.nodeLoads[6],
+      suppliers_cn: enterpriseResult.nodeLoads[0],
+      transport_cn: enterpriseResult.nodeLoads[1],
+      suppliers_eu: enterpriseResult.nodeLoads[2],
+      be: enterpriseResult.nodeLoads[3],
+      client_loop: enterpriseResult.nodeLoads[4],
+      suzhou: enterpriseResult.nodeLoads[5],
+      europe_shop: enterpriseResult.nodeLoads[6],
+      logistics: enterpriseResult.nodeLoads[7],
     };
     return map;
   }, [enterpriseResult]);
@@ -385,7 +386,7 @@ export function FluxSchemaView({
               </h2>
             </div>
             <p className="text-xs text-slate-600 max-w-4xl">
-              Pilotez le flux global RUNIPSYS (Rang 2 ↔ Rang 1 ↔ BE/Prod FR &amp; Suzhou ↔ Mouliste ↔ OEM) avec 7 curseurs temps réel, détection automatique de goulot, 12 KPI R-Project et export PowerPoint 5 diapositives.
+              Pilotez les 2 flux fournisseurs (Chine ~2 j + Transport CN→EU vs Europe 2–6 mois), l’ingénierie BE, la fabrication Suzhou/FR/PT, le Mouliste et l’Usine Plastique Injection TIER 1 (Équipementier Rang 1) avec export PowerPoint 5 diapositives.
             </p>
           </div>
 
@@ -486,10 +487,10 @@ export function FluxSchemaView({
           <div>
             <h3 className="text-sm sm:text-base font-extrabold text-slate-950 flex items-center gap-2">
               <Sliders className="w-4 h-4 text-sky-700" />
-              1. Simulateur Jumeau Entreprise (7 Curseurs Temps Réel) &amp; Cockpit KPI R-Project
+              1. Simulateur Jumeau Entreprise (Appros Chine / Europe, Transport &amp; Charge)
             </h3>
             <p className="text-xs text-slate-600">
-              Déplacez les curseurs pour simuler la charge BE France/Chine, la saturation Suzhou vs FR/PT, l’impact de la Prénomenclature anticipée et le goulot d’étranglement sur le dessin ci-dessous.
+              Ajustez le mix fournisseurs Chine (2 j) vs Europe (2–6 mois), le mode de transport CN→EU, l’effectif BE et la capacité atelier pour visualiser l’impact sur les délais, les coûts transport et le goulot.
             </p>
           </div>
 
@@ -665,14 +666,14 @@ export function FluxSchemaView({
               />
             </div>
 
-            {/* Curseur 7 */}
-            <div className="sm:col-span-2 space-y-1 pt-1 border-t border-slate-200">
+              {/* Curseur 7 */}
+            <div className="space-y-1 pt-1 border-t border-slate-200">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-slate-800">
-                  7. Capacité Montage Atelier (Suzhou + France + Portugal)
+                  7. Capacité Atelier (Suzhou + FR + PT)
                 </span>
                 <span className="font-mono font-extrabold text-emerald-800 tabular-nums">
-                  {enterpriseInput.workshopCapacityPct} % capacité
+                  {enterpriseInput.workshopCapacityPct} %
                 </span>
               </div>
               <input
@@ -686,6 +687,85 @@ export function FluxSchemaView({
                 }
                 className="w-full accent-emerald-700 cursor-pointer"
               />
+            </div>
+
+            {/* Curseur 8: Appro Fournisseurs Chine */}
+            <div className="space-y-1 pt-1 border-t border-slate-200">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-800">8. Délai Appro Fournisseurs Chine</span>
+                <span className="font-mono font-extrabold text-amber-800 tabular-nums">
+                  {enterpriseInput.chinaSupplierLeadDays} j (local CN)
+                </span>
+              </div>
+              <input
+                type="range"
+                min={1}
+                max={15}
+                step={1}
+                value={enterpriseInput.chinaSupplierLeadDays}
+                onChange={(e) =>
+                  setEnterpriseInput((p) => ({ ...p, chinaSupplierLeadDays: Number(e.target.value) }))
+                }
+                className="w-full accent-amber-600 cursor-pointer"
+              />
+            </div>
+
+            {/* Curseur 9: Appro Fournisseurs Europe (2 à 6 mois) */}
+            <div className="space-y-1 pt-1 border-t border-slate-200">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-800">9. Délai Appro Europe (FR / UE)</span>
+                <span className="font-mono font-extrabold text-indigo-800 tabular-nums">
+                  {enterpriseInput.europeSupplierLeadMonths.toFixed(1)} mois ({Math.round(enterpriseInput.europeSupplierLeadMonths * 30)} j)
+                </span>
+              </div>
+              <input
+                type="range"
+                min={2}
+                max={6}
+                step={0.5}
+                value={enterpriseInput.europeSupplierLeadMonths}
+                onChange={(e) =>
+                  setEnterpriseInput((p) => ({
+                    ...p,
+                    europeSupplierLeadMonths: Number(e.target.value),
+                  }))
+                }
+                className="w-full accent-indigo-700 cursor-pointer"
+              />
+            </div>
+
+            {/* Sélecteur 10: Transport Chine -> Europe */}
+            <div className="space-y-1.5 pt-1 border-t border-slate-200">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-800">10. Transport Chine → Europe</span>
+                <span className="font-mono font-extrabold text-sky-800 tabular-nums">
+                  {enterpriseResult.chinaTransitDays} j · {enterpriseResult.transportCostPerSystemEur} €/sys
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                {(
+                  [
+                    { id: 'sea', label: 'Mer 35 j' },
+                    { id: 'mixed', label: 'Mixte 18 j' },
+                    { id: 'air', label: 'Air 6 j' },
+                  ] as const
+                ).map((mode) => (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    onClick={() =>
+                      setEnterpriseInput((p) => ({ ...p, chinaTransportMode: mode.id }))
+                    }
+                    className={`py-1 text-[11px] font-bold rounded border transition-colors cursor-pointer ${
+                      enterpriseInput.chinaTransportMode === mode.id
+                        ? 'bg-sky-700 text-white border-sky-700'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                    }`}
+                  >
+                    {mode.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -723,16 +803,16 @@ export function FluxSchemaView({
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {[
                 { label: 'Pts Commandés / mois', val: `${enterpriseResult.pointsCdeMonth} pts`, tone: 'text-sky-900', bg: 'bg-sky-50 border-sky-200' },
-                { label: 'Pts en Étude BE', val: `${enterpriseResult.pointsInBeStudy} pts`, tone: 'text-indigo-900', bg: 'bg-indigo-50 border-indigo-200' },
-                { label: 'Pts Lancés / mois', val: `${enterpriseResult.pointsLaunchedMonth} pts`, tone: 'text-violet-900', bg: 'bg-violet-50 border-violet-200' },
-                { label: 'Pts à Expédier', val: `${enterpriseResult.pointsToShip} pts`, tone: 'text-teal-900', bg: 'bg-teal-50 border-teal-200' },
+                { label: 'Appro+Transit CN', val: `${enterpriseInput.chinaSupplierLeadDays}j + ${enterpriseResult.chinaTransitDays}j`, tone: 'text-amber-900', bg: 'bg-amber-50 border-amber-200' },
+                { label: 'Appro Europe (FR)', val: `${enterpriseInput.europeSupplierLeadMonths.toFixed(1)} mois`, tone: 'text-indigo-900', bg: 'bg-indigo-50 border-indigo-200' },
+                { label: 'Coût Transport moy.', val: `${enterpriseResult.transportCostPerSystemEur} €/sys`, tone: 'text-teal-900', bg: 'bg-teal-50 border-teal-200' },
                 { label: 'Charge BE (FR+CN)', val: `${enterpriseResult.beLoadPct} %`, tone: enterpriseResult.beLoadPct >= 98 ? 'text-red-800' : 'text-indigo-950', bg: 'bg-white border-slate-200' },
                 { label: 'Étude moy. / syst.', val: `${enterpriseResult.beHoursPerSystem} h`, tone: 'text-slate-950', bg: 'bg-white border-slate-200' },
                 { label: 'Manquants Appros', val: `${enterpriseResult.shortageRatePct} %`, tone: enterpriseResult.shortageRatePct > 8 ? 'text-amber-800' : 'text-emerald-800', bg: 'bg-white border-slate-200' },
                 { label: 'Gain Prénomenc.', val: `-${enterpriseResult.preBomGainDays} j`, tone: 'text-violet-900', bg: 'bg-white border-slate-200' },
                 { label: 'Charge Suzhou (CN)', val: `${enterpriseResult.suzhouLoadPct} %`, tone: enterpriseResult.suzhouLoadPct >= 98 ? 'text-red-800' : 'text-amber-900', bg: 'bg-white border-slate-200' },
                 { label: 'Charge Montage FR/PT', val: `${enterpriseResult.europeAssemblyLoadPct} %`, tone: enterpriseResult.europeAssemblyLoadPct >= 98 ? 'text-red-800' : 'text-teal-900', bg: 'bg-white border-slate-200' },
-                { label: 'Cycle Bout-en-Bout', val: `${enterpriseResult.avgEndToEndDays} j`, tone: 'text-slate-950', bg: 'bg-white border-slate-200' },
+                { label: 'Cycle Pondéré Global', val: `${enterpriseResult.avgEndToEndDays} j`, tone: 'text-slate-950', bg: 'bg-white border-slate-200' },
                 { label: 'OTD Projeté · FNC', val: `${enterpriseResult.projectedOtdPct}% · ${enterpriseResult.fncRiskPct}%`, tone: enterpriseResult.projectedOtdPct >= 90 ? 'text-emerald-800' : 'text-amber-800', bg: 'bg-emerald-50/70 border-emerald-200' },
               ].map((kpi) => (
                 <div
@@ -752,16 +832,16 @@ export function FluxSchemaView({
         </div>
       </section>
 
-      {/* SECTION A2: BEAU DESSIN ISOMÉTRIQUE DU FLUX ENTREPRISE (INSPIRED BY REFERENCE DIAGRAMS) */}
+      {/* SECTION A2: BEAU DESSIN ISOMÉTRIQUE DU FLUX ENTREPRISE (DOUBLE APPRO CN/EU + TRANSPORT + TIER 1 INJECTION) */}
       <section className="bg-white border border-slate-300 rounded-xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm sm:text-base font-extrabold text-slate-950 flex items-center gap-2">
               <ArrowLeftRight className="w-4 h-4 text-amber-600" />
-              2. Schéma Visuel Isométrique du Flux Entreprise (Rang 2 ↔ RUNIPSYS FR/Suzhou ↔ Client OEM)
+              2. Schéma Visuel Isométrique : Double Appro Chine (~2 j) / Europe (2–6 mois) · Transport · RUNIPSYS · TIER 1 Usine Injection
             </h3>
             <p className="text-xs text-slate-600">
-              Jumeau visuel interactif double flux (Physique, Financier &amp; Information) : les jauges sur chaque usine et entrepôt s’animent selon vos curseurs. Cliquez sur un site pour ouvrir le module associé.
+              Visualisation dynamique des deux filières d’approvisionnement (Chine vs Europe), du poids décisif du transport, du cœur RUNIPSYS, du Mouliste et de l’Usine d’Injection Plastique TIER 1 (Équipementier Rang 1).
             </p>
           </div>
           <button
@@ -777,10 +857,10 @@ export function FluxSchemaView({
         {/* Crisp Vector Isometric Supply Chain Illustration */}
         <div className="border border-slate-200 rounded-xl bg-gradient-to-b from-slate-50/80 to-white p-2 sm:p-3 overflow-x-auto">
           <svg
-            viewBox="0 0 1320 455"
-            className="min-w-[1060px] w-full h-auto select-none"
+            viewBox="0 0 1380 510"
+            className="min-w-[1100px] w-full h-auto select-none"
             role="img"
-            aria-label="Dessin isométrique du flux global RUNIPSYS de fournisseurs Rang 2 à client OEM"
+            aria-label="Dessin isométrique du flux global RUNIPSYS : Fournisseurs Chinois et Européens, Transport, RUNIPSYS, Mouliste et Usine Plastique Injection TIER 1"
           >
             <defs>
               <linearGradient id="isoTopPhysical" x1="0" y1="0" x2="1" y2="0">
@@ -803,234 +883,217 @@ export function FluxSchemaView({
             {/* TOP GIANT YELLOW ARROW: FLUX PHYSIQUES -> */}
             <g>
               <path
-                d="M 30 22 L 1225 22 L 1225 10 L 1290 36 L 1225 62 L 1225 50 L 30 50 Z"
+                d="M 24 18 L 1285 18 L 1285 7 L 1352 32 L 1285 57 L 1285 46 L 24 46 Z"
                 fill="url(#isoTopPhysical)"
                 stroke="#CA8A04"
                 strokeWidth="1.8"
               />
               <text
-                x="635"
-                y="41"
+                x="675"
+                y="37"
                 textAnchor="middle"
-                fontSize="14.5"
+                fontSize="13.5"
                 fontWeight="800"
                 fill="#713F12"
-                letterSpacing="0.8"
+                letterSpacing="0.5"
               >
-                FLUX PHYSIQUES → (Aciers · Composants · Usinage &amp; Montage Suzhou / FR / PT · Expéditions FR / IT / PT → OEM)
+                FLUX PHYSIQUES → (Fournisseurs Chine 2 j &amp; Europe 2–6 mois · Transport Mer/Air/Route · Montage RUNIPSYS · Mouliste · Usine Injection TIER 1)
               </text>
             </g>
 
-            {/* TIER 1: FOURNISSEUR DU FOURNISSEUR (RANG 2) */}
-            <g
-              onClick={() => onNavigateHubTab('logistics')}
-              className="cursor-pointer"
-            >
-              {/* Isometric Pedestal */}
-              <polygon
-                points="125,285 215,245 215,295 125,335 35,295 35,245"
-                fill="url(#isoFloorPad)"
-                stroke="#CBD5E1"
-                strokeWidth="1.2"
-              />
-              <polygon points="35,245 125,205 215,245 125,285" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1" />
-
-              {/* Smokestacks */}
+            {/* BRANCHE HAUTE GAUCHE: FOURNISSEURS CHINOIS (APPRO ~2 J) */}
+            <g onClick={() => onNavigateHubTab('logistics')} className="cursor-pointer">
+              <polygon points="36,158 118,124 200,158 118,192" fill="#FFFBEB" stroke="#F59E0B" strokeWidth="1.3" />
               <g filter="url(#isoShadow)">
-                <polygon points="135,132 146,128 146,195 135,199" fill="#B45309" />
-                <polygon points="146,128 155,132 155,199 146,195" fill="#92400E" />
-                <ellipse cx="145" cy="129" rx="10" ry="3.5" fill="#78350F" />
-                <polygon points="161,142 172,138 172,202 161,206" fill="#B45309" />
-                <polygon points="172,138 181,142 181,206 172,202" fill="#92400E" />
-                <ellipse cx="171" cy="139" rx="10" ry="3.5" fill="#78350F" />
-                {/* Smoke puffs */}
-                <circle cx="152" cy="116" r="7" fill="#CBD5E1" opacity="0.7" />
-                <circle cx="164" cy="108" r="9" fill="#E2E8F0" opacity="0.6" />
-                <circle cx="179" cy="126" r="6" fill="#CBD5E1" opacity="0.65" />
-
-                {/* Main Red-Roof Factory Body */}
-                <polygon points="62,218 134,186 192,212 120,244" fill="#DC2626" stroke="#991B1B" strokeWidth="1" />
-                {/* Sawtooth skylights */}
-                <polygon points="78,211 102,200 102,188 78,199" fill="#E2E8F0" stroke="#94A3B8" strokeWidth="0.8" />
-                <polygon points="104,223 128,212 128,200 104,211" fill="#E2E8F0" stroke="#94A3B8" strokeWidth="0.8" />
-                {/* Front & Side Walls */}
-                <polygon points="62,218 120,244 120,276 62,250" fill="#B91C1C" />
-                <polygon points="120,244 192,212 192,244 120,276" fill="#7F1D1D" />
-                {/* Windows */}
-                <polygon points="132,244 146,238 146,252 132,258" fill="#BAE6FD" />
-                <polygon points="154,234 168,228 168,242 154,248" fill="#BAE6FD" />
-                {/* Orange loading dock + semi truck */}
-                <polygon points="58,246 84,258 84,274 58,262" fill="#F97316" />
-                <polygon points="88,262 126,279 138,272 100,255" fill="#F8FAFC" stroke="#475569" strokeWidth="0.9" />
-                <polygon points="126,279 138,272 138,284 126,291" fill="#1E293B" />
-                <polygon points="88,262 126,279 126,290 88,273" fill="#CBD5E1" />
+                {/* China Warehouse / YUDO Suzhou Hub */}
+                <polygon points="74,132 120,111 164,130 118,151" fill="#FDE68A" stroke="#D97706" strokeWidth="1" />
+                <polygon points="74,132 118,151 118,178 74,159" fill="#F59E0B" />
+                <polygon points="118,151 164,130 164,157 118,178" fill="#B45309" />
+                {/* Fast dispatch bay */}
+                <polygon points="84,150 106,160 106,172 84,162" fill="#78350F" />
               </g>
-
-              {/* Tier 1 Label & Live Digital Twin Load Badge */}
-              <text x="125" y="348" textAnchor="middle" fontSize="13" fontWeight="800" fill="#0F172A">
-                Fournisseurs Rang 2
+              <text x="118" y="210" textAnchor="middle" fontSize="12" fontWeight="800" fill="#92400E">
+                Fournisseurs Chinois
               </text>
-              <text x="125" y="364" textAnchor="middle" fontSize="10.5" fontWeight="600" fill="#475569">
-                Aciéries 1.2312 · 304L · Traitements
+              <text x="118" y="224" textAnchor="middle" fontSize="10" fontWeight="600" fill="#475569">
+                YUDO Suzhou · Aciers/Composants CN
               </text>
               {(() => {
-                const c = statusColors(nodeLoadById.tier2.status);
+                const c = statusColors(nodeLoadById.suppliers_cn.status);
                 return (
                   <g>
-                    <rect x="65" y="76" width="120" height="24" rx="5" fill={c.bg} stroke={c.stroke} strokeWidth="1.4" />
-                    <text x="125" y="92" textAnchor="middle" fontSize="10.5" fontWeight="800" fill={c.text}>
-                      Charge {nodeLoadById.tier2.loadPct}% · {c.badge}
+                    <rect x="44" y="68" width="148" height="24" rx="5" fill={c.bg} stroke={c.stroke} strokeWidth="1.4" />
+                    <text x="118" y="84" textAnchor="middle" fontSize="10" fontWeight="800" fill={c.text}>
+                      Appro {enterpriseInput.chinaSupplierLeadDays} j · Charge {nodeLoadById.suppliers_cn.loadPct}%
                     </text>
                   </g>
                 );
               })()}
             </g>
 
-            {/* ORANGE BIDIRECTIONAL ARROW 1 <-> 2 */}
-            <g>
-              <path
-                d="M 225 245 L 243 231 L 243 240 L 269 240 L 269 231 L 287 245 L 269 259 L 269 250 L 243 250 L 243 259 Z"
-                fill="#F97316"
-                stroke="#9A3412"
-                strokeWidth="1.2"
-              />
-              <text x="256" y="218" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#C2410C">
-                Physique
-              </text>
-              <text x="256" y="227" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#C2410C">
-                Fin. · Info
-              </text>
-            </g>
+            {/* ARROW CN SUPPLIERS -> TRANSPORT CN */}
+            <path
+              d="M 206 155 L 222 145 L 222 151 L 242 151 L 242 145 L 258 155 L 242 165 L 242 159 L 222 159 L 222 165 Z"
+              fill="#F97316"
+              stroke="#9A3412"
+              strokeWidth="1"
+            />
 
-            {/* TIER 2: FOURNISSEURS RANG 1 */}
-            <g
-              onClick={() => onNavigateHubTab('logistics')}
-              className="cursor-pointer"
-            >
-              <polygon points="300,245 385,205 470,245 385,285" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.2" />
+            {/* NOEUD TRANSPORT CHINE -> EUROPE (POIDS MAJEUR DÉLAI & COÛT) */}
+            <g onClick={() => onNavigateHubTab('logistics')} className="cursor-pointer">
+              <polygon points="264,158 358,120 452,158 358,196" fill="#F0F9FF" stroke="#0284C7" strokeWidth="1.4" />
               <g filter="url(#isoShadow)">
-                {/* Lavender Warehouse */}
-                <polygon points="335,202 390,174 442,198 387,226" fill="#C7D2FE" stroke="#6366F1" strokeWidth="1" />
-                <polygon points="335,202 387,226 387,264 335,240" fill="#A5B4FC" />
-                <polygon points="387,226 442,198 442,236 387,264" fill="#818CF8" />
-                {/* Sawtooth roof block */}
-                <polygon points="354,193 386,177 412,189 380,205" fill="#E0E7FF" />
-                {/* Loading bay overhang & 2 Trucks */}
-                <polygon points="336,246 358,256 358,266 336,256" fill="#312E81" />
-                <polygon points="362,258 384,268 384,278 362,268" fill="#312E81" />
-                {/* Truck 1 */}
-                <polygon points="315,256 346,241 358,247 327,262" fill="#F8FAFC" stroke="#475569" strokeWidth="0.9" />
-                <polygon points="315,256 327,262 327,274 315,268" fill="#94A3B8" />
-                {/* Truck 2 */}
-                <polygon points="342,268 373,253 385,259 354,274" fill="#F8FAFC" stroke="#475569" strokeWidth="0.9" />
-                <polygon points="342,268 354,274 354,286 342,280" fill="#64748B" />
+                {/* Isometric Container Vessel + Air Freight Plane */}
+                <polygon points="300,152 364,126 418,148 354,174" fill="#0369A1" stroke="#0C4A6E" strokeWidth="1" />
+                <polygon points="300,152 354,174 354,186 300,164" fill="#075985" />
+                <polygon points="354,174 418,148 418,160 354,186" fill="#0C4A6E" />
+                {/* Containers */}
+                <rect x="328" y="132" width="18" height="10" fill="#DC2626" stroke="#7F1D1D" strokeWidth="0.7" />
+                <rect x="348" y="128" width="18" height="10" fill="#EA580C" stroke="#7C2D12" strokeWidth="0.7" />
+                <rect x="340" y="142" width="18" height="10" fill="#059669" stroke="#064E3B" strokeWidth="0.7" />
+                <rect x="360" y="138" width="18" height="10" fill="#EAB308" stroke="#713F12" strokeWidth="0.7" />
+                {/* Air option wing icon */}
+                <polygon points="378,116 404,108 396,120 412,126 382,124" fill="#38BDF8" stroke="#0284C7" strokeWidth="0.8" />
               </g>
-
-              <text x="385" y="348" textAnchor="middle" fontSize="13" fontWeight="800" fill="#0F172A">
-                Fournisseurs Rang 1
+              <text x="358" y="210" textAnchor="middle" fontSize="12" fontWeight="800" fill="#0369A1">
+                Transport Chine → Europe
               </text>
-              <text x="385" y="364" textAnchor="middle" fontSize="10.5" fontWeight="600" fill="#475569">
-                YUDO Suzhou · FP Hydro · Stock ({enterpriseResult.shortageRatePct}% manq.)
+              <text x="358" y="224" textAnchor="middle" fontSize="10" fontWeight="600" fill="#475569">
+                Mer {enterpriseResult.chinaTransitDays}j / Air · {enterpriseResult.transportCostPerSystemEur} €/sys (Fort impact)
               </text>
               {(() => {
-                const c = statusColors(nodeLoadById.tier1.status);
+                const c = statusColors(nodeLoadById.transport_cn.status);
                 return (
                   <g>
-                    <rect x="320" y="76" width="130" height="24" rx="5" fill={c.bg} stroke={c.stroke} strokeWidth="1.4" />
-                    <text x="385" y="92" textAnchor="middle" fontSize="10.5" fontWeight="800" fill={c.text}>
-                      Appro {nodeLoadById.tier1.loadPct}% · {c.badge}
+                    <rect x="276" y="68" width="164" height="24" rx="5" fill={c.bg} stroke={c.stroke} strokeWidth="1.4" />
+                    <text x="358" y="84" textAnchor="middle" fontSize="10" fontWeight="800" fill={c.text}>
+                      Transit {enterpriseResult.chinaTransitDays} j · {nodeLoadById.transport_cn.loadPct}% · {c.badge}
                     </text>
                   </g>
                 );
               })()}
             </g>
 
-            {/* ORANGE BIDIRECTIONAL ARROW 2 <-> 3 */}
-            <g>
-              <path
-                d="M 480 245 L 498 231 L 498 240 L 524 240 L 524 231 L 542 245 L 524 259 L 524 250 L 498 250 L 498 259 Z"
-                fill="#F97316"
-                stroke="#9A3412"
-                strokeWidth="1.2"
-              />
-              <text x="511" y="218" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#C2410C">
-                Prénomenc.
+            {/* BRANCHE BASSE GAUCHE: FOURNISSEURS EUROPÉENS / FRANCE (APPRO 2 À 6 MOIS) */}
+            <g onClick={() => onNavigateHubTab('logistics')} className="cursor-pointer">
+              <polygon points="36,338 128,298 220,338 128,378" fill="url(#isoFloorPad)" stroke="#6366F1" strokeWidth="1.3" />
+              <g filter="url(#isoShadow)">
+                {/* Smokestacks European Steel Mill */}
+                <polygon points="150,250 160,246 160,298 150,302" fill="#475569" />
+                <polygon points="160,246 168,250 168,302 160,298" fill="#334155" />
+                <polygon points="174,258 184,254 184,304 174,308" fill="#475569" />
+                <polygon points="184,254 192,258 192,308 184,304" fill="#334155" />
+                {/* Factory Body */}
+                <polygon points="68,314 128,286 184,310 124,338" fill="#6366F1" stroke="#4338CA" strokeWidth="1" />
+                <polygon points="68,314 124,338 124,364 68,340" fill="#4F46E5" />
+                <polygon points="124,338 184,310 184,336 124,364" fill="#3730A3" />
+              </g>
+              <text x="128" y="394" textAnchor="middle" fontSize="12" fontWeight="800" fill="#312E81">
+                Fournisseurs Européens
               </text>
-              <text x="511" y="227" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#C2410C">
-                &amp; Achats
+              <text x="128" y="408" textAnchor="middle" fontSize="10" fontWeight="600" fill="#475569">
+                France / UE · Aciers 1.2312 · Traitements
               </text>
+              {(() => {
+                const c = statusColors(nodeLoadById.suppliers_eu.status);
+                return (
+                  <g>
+                    <rect x="34" y="250" width="188" height="24" rx="5" fill={c.bg} stroke={c.stroke} strokeWidth="1.4" />
+                    <text x="128" y="266" textAnchor="middle" fontSize="10" fontWeight="800" fill={c.text}>
+                      Appro {enterpriseInput.europeSupplierLeadMonths.toFixed(1)} mois (2–6 m) · {c.badge}
+                    </text>
+                  </g>
+                );
+              })()}
             </g>
 
-            {/* TIER 3 (HERO CENTER): ENTREPRISE RUNIPSYS (BE FR/CN + SUZHOU + LANCEMENT FR/PT) */}
-            <g
-              onClick={() => onNavigateHubTab('board')}
-              className="cursor-pointer"
-            >
-              {/* Large Central Isometric Campus Base */}
+            {/* TRANSPORT ROUTE EUROPE -> RUNIPSYS */}
+            <g>
+              <polygon points="274,338 358,304 442,338 358,372" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.1" />
+              {/* Semi Truck EU */}
+              <polygon points="318,332 366,310 382,317 334,339" fill="#FFFFFF" stroke="#475569" strokeWidth="1" />
+              <polygon points="318,332 334,339 334,352 318,345" fill="#CBD5E1" />
+              <polygon points="334,339 382,317 382,330 334,352" fill="#94A3B8" />
+              <polygon points="370,318 386,325 386,337 370,330" fill="#2563EB" />
+              <text x="358" y="390" textAnchor="middle" fontSize="11.5" fontWeight="800" fill="#1E293B">
+                Transport Route EU
+              </text>
+              <text x="358" y="404" textAnchor="middle" fontSize="10" fontWeight="600" fill="#475569">
+                Transit court 2–4 j (coût modéré)
+              </text>
+            </g>
+            <path
+              d="M 224 338 L 238 328 L 238 334 L 256 334 L 256 328 L 270 338 L 256 348 L 256 342 L 238 342 L 238 348 Z"
+              fill="#F97316"
+              stroke="#9A3412"
+              strokeWidth="1"
+            />
+
+            {/* CONVERGENCE ARROWS INTO RUNIPSYS CENTER */}
+            <path
+              d="M 462 162 L 542 222 L 535 229 L 556 232 L 549 212 L 544 218 L 466 158 Z"
+              fill="#F97316"
+              stroke="#9A3412"
+              strokeWidth="0.9"
+            />
+            <path
+              d="M 454 336 L 542 280 L 547 286 L 555 267 L 534 269 L 539 275 L 450 330 Z"
+              fill="#F97316"
+              stroke="#9A3412"
+              strokeWidth="0.9"
+            />
+            <text x="502" y="176" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#0369A1">
+              Flux CN ({enterpriseInput.chinaSharePct}%)
+            </text>
+            <text x="502" y="328" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#3730A3">
+              Flux EU ({100 - enterpriseInput.chinaSharePct}%)
+            </text>
+
+            {/* CENTER HERO: ENTREPRISE RUNIPSYS (BE FR/CN + SUZHOU + LANCEMENT FR/PT) */}
+            <g onClick={() => onNavigateHubTab('board')} className="cursor-pointer">
               <polygon
-                points="550,245 665,186 780,245 665,306"
+                points="558,252 672,194 786,252 672,312"
                 fill="#EFF6FF"
                 stroke="#2563EB"
-                strokeWidth="1.6"
+                strokeWidth="1.7"
               />
               <g filter="url(#isoShadow)">
-                {/* Main Teal/Navy RUNIPSYS Headquarters Building */}
-                <polygon points="602,175 664,144 726,175 664,206" fill="#38BDF8" stroke="#0284C7" strokeWidth="1" />
-                {/* 3 architectural floors */}
-                <polygon points="602,175 664,206 664,252 602,221" fill="#0F766E" />
-                <polygon points="664,206 726,175 726,221 664,252" fill="#0B192C" />
-                {/* Floor stripes */}
-                <line x1="602" y1="190" x2="664" y2="221" stroke="#5EEAD4" strokeWidth="1.5" />
-                <line x1="664" y1="221" x2="726" y2="190" stroke="#38BDF8" strokeWidth="1.5" />
-                <line x1="602" y1="205" x2="664" y2="236" stroke="#5EEAD4" strokeWidth="1.5" />
-                <line x1="664" y1="236" x2="726" y2="205" stroke="#38BDF8" strokeWidth="1.5" />
-
-                {/* Orange Reception / Dispatch Dock */}
-                <polygon points="588,218 620,234 620,252 588,236" fill="#F97316" />
-                <polygon points="620,234 636,226 636,244 620,252" fill="#EA580C" />
-
-                {/* Large Isometric Semi Truck & Forklift + Pallets (from image_40eee246.png) */}
-                <polygon points="646,262 708,232 722,239 660,269" fill="#FFFFFF" stroke="#334155" strokeWidth="1" />
-                <polygon points="646,262 660,269 660,285 646,278" fill="#E2E8F0" />
-                <polygon points="660,269 722,239 722,255 660,285" fill="#CBD5E1" />
-                {/* Red Tractor Cab */}
-                <polygon points="710,236 726,244 726,258 710,250" fill="#DC2626" />
-                <polygon points="726,244 736,239 736,253 726,258" fill="#991B1B" />
-                {/* Pallets */}
-                <rect x="615" y="256" width="14" height="10" fill="#D97706" stroke="#78350F" strokeWidth="0.8" />
-                <rect x="631" y="264" width="14" height="10" fill="#F59E0B" stroke="#78350F" strokeWidth="0.8" />
-                {/* Yellow Forklift */}
-                <rect x="740" y="246" width="13" height="10" rx="2" fill="#EAB308" stroke="#854D0E" strokeWidth="0.9" />
-                <line x1="740" y1="242" x2="740" y2="258" stroke="#1E293B" strokeWidth="2" />
+                <polygon points="610,182 672,151 734,182 672,213" fill="#38BDF8" stroke="#0284C7" strokeWidth="1" />
+                <polygon points="610,182 672,213 672,259 610,228" fill="#0F766E" />
+                <polygon points="672,213 734,182 734,228 672,259" fill="#0B192C" />
+                <line x1="610" y1="197" x2="672" y2="228" stroke="#5EEAD4" strokeWidth="1.5" />
+                <line x1="672" y1="228" x2="734" y2="197" stroke="#38BDF8" strokeWidth="1.5" />
+                <line x1="610" y1="212" x2="672" y2="243" stroke="#5EEAD4" strokeWidth="1.5" />
+                <line x1="672" y1="243" x2="734" y2="212" stroke="#38BDF8" strokeWidth="1.5" />
+                <polygon points="596,225 628,241 628,259 596,243" fill="#F97316" />
+                <polygon points="628,241 644,233 644,251 628,259" fill="#EA580C" />
+                <polygon points="654,269 714,239 728,246 668,276" fill="#FFFFFF" stroke="#334155" strokeWidth="1" />
+                <polygon points="654,269 668,276 668,292 654,285" fill="#E2E8F0" />
+                <polygon points="668,276 728,246 728,262 668,292" fill="#CBD5E1" />
+                <polygon points="716,243 732,251 732,265 716,257" fill="#DC2626" />
               </g>
-
-              {/* Center Label & Live Multi-Department Twin Pills */}
-              <text x="665" y="346" textAnchor="middle" fontSize="14" fontWeight="900" fill="#DC2626">
+              <text x="672" y="346" textAnchor="middle" fontSize="14" fontWeight="900" fill="#DC2626">
                 ENTREPRISE · RUNIPSYS
               </text>
-              <text x="665" y="363" textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#1E293B">
-                {enterpriseResult.pointsCdeMonth} pts/m · BE {enterpriseResult.beLoadPct}% · Suzhou {enterpriseResult.suzhouLoadPct}% · FR/PT {enterpriseResult.europeAssemblyLoadPct}%
+              <text x="672" y="363" textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#1E293B">
+                {enterpriseResult.pointsCdeMonth} pts/m · BE FR/CN {enterpriseResult.beLoadPct}% · Suzhou {enterpriseResult.suzhouLoadPct}% · FR/PT {enterpriseResult.europeAssemblyLoadPct}%
               </text>
-
-              {/* Top Live Gauges Above Center Campus */}
               {(() => {
                 const cBe = statusColors(nodeLoadById.be.status);
                 const cSz = statusColors(nodeLoadById.suzhou.status);
                 const cEu = statusColors(nodeLoadById.europe_shop.status);
                 return (
                   <g>
-                    <rect x="546" y="74" width="84" height="24" rx="5" fill={cBe.bg} stroke={cBe.stroke} strokeWidth="1.3" />
-                    <text x="588" y="90" textAnchor="middle" fontSize="10" fontWeight="800" fill={cBe.text}>
+                    <rect x="550" y="70" width="84" height="24" rx="5" fill={cBe.bg} stroke={cBe.stroke} strokeWidth="1.3" />
+                    <text x="592" y="86" textAnchor="middle" fontSize="10" fontWeight="800" fill={cBe.text}>
                       BE {nodeLoadById.be.loadPct}%
                     </text>
-
-                    <rect x="635" y="74" width="86" height="24" rx="5" fill={cSz.bg} stroke={cSz.stroke} strokeWidth="1.3" />
-                    <text x="678" y="90" textAnchor="middle" fontSize="10" fontWeight="800" fill={cSz.text}>
+                    <rect x="639" y="70" width="86" height="24" rx="5" fill={cSz.bg} stroke={cSz.stroke} strokeWidth="1.3" />
+                    <text x="682" y="86" textAnchor="middle" fontSize="10" fontWeight="800" fill={cSz.text}>
                       Suzhou {nodeLoadById.suzhou.loadPct}%
                     </text>
-
-                    <rect x="726" y="74" width="82" height="24" rx="5" fill={cEu.bg} stroke={cEu.stroke} strokeWidth="1.3" />
-                    <text x="767" y="90" textAnchor="middle" fontSize="10" fontWeight="800" fill={cEu.text}>
+                    <rect x="730" y="70" width="82" height="24" rx="5" fill={cEu.bg} stroke={cEu.stroke} strokeWidth="1.3" />
+                    <text x="771" y="86" textAnchor="middle" fontSize="10" fontWeight="800" fill={cEu.text}>
                       FR/PT {nodeLoadById.europe_shop.loadPct}%
                     </text>
                   </g>
@@ -1038,110 +1101,117 @@ export function FluxSchemaView({
               })()}
             </g>
 
-            {/* ORANGE BIDIRECTIONAL ARROW 3 <-> 4 */}
+            {/* BIDIRECTIONAL ARROW RUNIPSYS <-> MOULISTE */}
             <g>
               <path
-                d="M 790 245 L 808 231 L 808 240 L 834 240 L 834 231 L 852 245 L 834 259 L 834 250 L 808 250 L 808 259 Z"
+                d="M 796 252 L 814 238 L 814 247 L 838 247 L 838 238 L 856 252 L 838 266 L 838 257 L 814 257 L 814 266 Z"
                 fill="#F97316"
                 stroke="#9A3412"
                 strokeWidth="1.2"
               />
-              <text x="821" y="218" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#C2410C">
+              <text x="826" y="224" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#C2410C">
                 Expé CN→EU
               </text>
-              <text x="821" y="227" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#C2410C">
+              <text x="826" y="233" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#C2410C">
                 &amp; Indices
               </text>
             </g>
 
-            {/* TIER 4: CLIENT RANG 1 (MOULISTE FR / IT / PT) */}
-            <g
-              onClick={() => onNavigateHubTab('milestones')}
-              className="cursor-pointer"
-            >
-              <polygon points="862,245 950,202 1038,245 950,288" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.2" />
+            {/* MOULISTE (FR / IT / PT) */}
+            <g onClick={() => onNavigateHubTab('milestones')} className="cursor-pointer">
+              <polygon points="866,252 954,208 1042,252 954,296" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.2" />
               <g filter="url(#isoShadow)">
-                {/* Modern Steel Blue Moldmaker Plant */}
-                <polygon points="906,188 962,160 1014,186 958,214" fill="#93C5FD" stroke="#2563EB" strokeWidth="1" />
-                <polygon points="906,188 958,214 958,252 906,226" fill="#3B82F6" />
-                <polygon points="958,214 1014,186 1014,224 958,252" fill="#1D4ED8" />
-                {/* Red Store/Factory fascia */}
-                <polygon points="918,194 946,208 946,219 918,205" fill="#DC2626" />
-                <text x="932" y="209" textAnchor="middle" fontSize="7" fontWeight="800" fill="#FFFFFF">
+                <polygon points="910,194 966,166 1018,192 962,220" fill="#93C5FD" stroke="#2563EB" strokeWidth="1" />
+                <polygon points="910,194 962,220 962,258 910,232" fill="#3B82F6" />
+                <polygon points="962,220 1018,192 1018,230 962,258" fill="#1D4ED8" />
+                <polygon points="922,200 950,214 950,225 922,211" fill="#DC2626" />
+                <text x="936" y="215" textAnchor="middle" fontSize="7" fontWeight="800" fill="#FFFFFF">
                   MOULE
                 </text>
-                {/* Docks & Delivery Vans */}
-                <rect x="888" y="246" width="16" height="9" rx="2" fill="#0F766E" />
-                <rect x="910" y="256" width="16" height="9" rx="2" fill="#EAB308" />
-                <rect x="934" y="264" width="18" height="10" rx="2" fill="#0284C7" />
+                <rect x="896" y="254" width="16" height="9" rx="2" fill="#0F766E" />
+                <rect x="918" y="264" width="16" height="9" rx="2" fill="#EAB308" />
               </g>
-
-              <text x="950" y="348" textAnchor="middle" fontSize="13" fontWeight="800" fill="#0F172A">
-                Client Rang 1 (Mouliste)
+              <text x="954" y="346" textAnchor="middle" fontSize="13" fontWeight="800" fill="#0F172A">
+                Mouliste (Outilleur)
               </text>
-              <text x="950" y="364" textAnchor="middle" fontSize="10.5" fontWeight="600" fill="#475569">
+              <text x="954" y="363" textAnchor="middle" fontSize="10.5" fontWeight="600" fill="#475569">
                 France · Italie · Portugal · Ind {enterpriseInput.avgClientIndices.toFixed(1)}
               </text>
               {(() => {
                 const c = statusColors(nodeLoadById.logistics.status);
                 return (
                   <g>
-                    <rect x="880" y="76" width="140" height="24" rx="5" fill={c.bg} stroke={c.stroke} strokeWidth="1.4" />
-                    <text x="950" y="92" textAnchor="middle" fontSize="10.5" fontWeight="800" fill={c.text}>
-                      Transit {nodeLoadById.logistics.loadPct}% · {enterpriseResult.avgEndToEndDays} j
+                    <rect x="884" y="70" width="140" height="24" rx="5" fill={c.bg} stroke={c.stroke} strokeWidth="1.4" />
+                    <text x="954" y="86" textAnchor="middle" fontSize="10.5" fontWeight="800" fill={c.text}>
+                      Cycle {enterpriseResult.avgEndToEndDays} j · {c.badge}
                     </text>
                   </g>
                 );
               })()}
             </g>
 
-            {/* ORANGE BIDIRECTIONAL ARROW 4 <-> 5 */}
+            {/* BIDIRECTIONAL ARROW MOULISTE <-> TIER 1 */}
             <g>
               <path
-                d="M 1048 245 L 1066 231 L 1066 240 L 1092 240 L 1092 231 L 1110 245 L 1092 259 L 1092 250 L 1066 250 L 1066 259 Z"
+                d="M 1050 252 L 1068 238 L 1068 247 L 1094 247 L 1094 238 L 1112 252 L 1094 266 L 1094 257 L 1068 257 L 1068 266 Z"
                 fill="#F97316"
                 stroke="#9A3412"
                 strokeWidth="1.2"
               />
-              <text x="1079" y="218" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#C2410C">
-                Série
+              <text x="1081" y="224" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#C2410C">
+                Moule &amp;
               </text>
-              <text x="1079" y="227" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#C2410C">
-                &amp; SAV
+              <text x="1081" y="233" textAnchor="middle" fontSize="8.8" fontWeight="700" fill="#C2410C">
+                SAV Série
               </text>
             </g>
 
-            {/* TIER 5: CLIENT RANG 2 (TRANSFORMATEUR / OEM) */}
-            <g
-              onClick={() => onNavigateHubTab('kpis')}
-              className="cursor-pointer"
-            >
-              <polygon points="1120,245 1205,205 1290,245 1205,285" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.2" />
+            {/* FAR RIGHT: TIER 1 / ÉQUIPEMENTIER RANG 1 — USINE D'INJECTION PLASTIQUE */}
+            <g onClick={() => onNavigateHubTab('kpis')} className="cursor-pointer">
+              <polygon points="1120,252 1234,198 1348,252 1234,306" fill="#ECFDF5" stroke="#059669" strokeWidth="1.5" />
               <g filter="url(#isoShadow)">
-                {/* OEM Assembly Plant + Retail Hall */}
-                <polygon points="1162,195 1208,172 1252,193 1206,216" fill="#86EFAC" stroke="#16A34A" strokeWidth="1" />
-                <polygon points="1162,195 1206,216 1206,252 1162,231" fill="#10B981" />
-                <polygon points="1206,216 1252,193 1252,229 1206,252" fill="#047857" />
-                {/* Press bays */}
-                <polygon points="1172,220 1196,232 1196,244 1172,232" fill="#064E3B" />
-                <polygon points="1216,222 1242,209 1242,224 1216,237" fill="#D1FAE5" />
-                {/* Cars / Finished goods */}
-                <rect x="1152" y="252" width="16" height="8" rx="2" fill="#1E293B" />
-                <rect x="1174" y="260" width="16" height="8" rx="2" fill="#0284C7" />
-                <rect x="1196" y="254" width="16" height="8" rx="2" fill="#DC2626" />
+                {/* Twin Resin Silos (PA66 / PP) */}
+                <rect x="1152" y="152" width="16" height="58" rx="4" fill="#94A3B8" stroke="#475569" strokeWidth="1" />
+                <ellipse cx="1160" cy="152" rx="8" ry="3.5" fill="#CBD5E1" stroke="#475569" strokeWidth="0.9" />
+                <rect x="1174" y="144" width="16" height="62" rx="4" fill="#CBD5E1" stroke="#475569" strokeWidth="1" />
+                <ellipse cx="1182" cy="144" rx="8" ry="3.5" fill="#E2E8F0" stroke="#475569" strokeWidth="0.9" />
+
+                {/* Large Industrial Injection Molding Factory (Multi-bay sawtooth roof) */}
+                <polygon points="1168,202 1234,170 1306,204 1240,236" fill="#6EE7B7" stroke="#047857" strokeWidth="1.1" />
+                {/* Sawtooth Skylights */}
+                <polygon points="1188,192 1218,178 1218,166 1188,180" fill="#E2E8F0" stroke="#64748B" strokeWidth="0.8" />
+                <polygon points="1220,208 1250,194 1250,182 1220,196" fill="#E2E8F0" stroke="#64748B" strokeWidth="0.8" />
+                {/* Plant Walls */}
+                <polygon points="1168,202 1240,236 1240,272 1168,238" fill="#10B981" />
+                <polygon points="1240,236 1306,204 1306,240 1240,272" fill="#047857" />
+                {/* Injection Press Bays (3 press gates) */}
+                <polygon points="1176,224 1192,232 1192,248 1176,240" fill="#064E3B" />
+                <polygon points="1198,234 1214,242 1214,258 1198,250" fill="#064E3B" />
+                <polygon points="1220,244 1234,251 1234,267 1220,260" fill="#064E3B" />
+                {/* Plant Windows */}
+                <polygon points="1252,236 1272,226 1272,240 1252,250" fill="#D1FAE5" />
+                <polygon points="1280,222 1298,213 1298,227 1280,236" fill="#D1FAE5" />
+                {/* Finished OEM Shipping Truck */}
+                <polygon points="1246,268 1286,248 1298,254 1258,274" fill="#FFFFFF" stroke="#334155" strokeWidth="0.9" />
+                <polygon points="1246,268 1258,274 1258,284 1246,278" fill="#CBD5E1" />
+                <polygon points="1288,250 1302,256 1302,266 1288,260" fill="#0284C7" />
               </g>
 
-              <text x="1205" y="348" textAnchor="middle" fontSize="13" fontWeight="800" fill="#0F172A">
-                Client Rang 2 (OEM)
+              <text x="1234" y="346" textAnchor="middle" fontSize="13" fontWeight="900" fill="#065F46">
+                TIER 1 · Équipementier Rang 1
               </text>
-              <text x="1205" y="364" textAnchor="middle" fontSize="10.5" fontWeight="600" fill="#475569">
-                Transformateur · Stellantis · OP Mob.
+              <text x="1234" y="363" textAnchor="middle" fontSize="10.2" fontWeight="700" fill="#334155">
+                Usine Plastique Injection → OEM
               </text>
+              <text x="1234" y="376" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#64748B">
+                OP Mobility · Forvia · Stellantis · Valeo
+              </text>
+
               <g>
                 <rect
-                  x="1138"
-                  y="76"
-                  width="134"
+                  x="1162"
+                  y="70"
+                  width="144"
                   height="24"
                   rx="5"
                   fill={enterpriseResult.projectedOtdPct >= 90 ? '#DCFCE7' : '#FEF3C7'}
@@ -1149,8 +1219,8 @@ export function FluxSchemaView({
                   strokeWidth="1.4"
                 />
                 <text
-                  x="1205"
-                  y="92"
+                  x="1234"
+                  y="86"
                   textAnchor="middle"
                   fontSize="10.5"
                   fontWeight="800"
@@ -1164,34 +1234,34 @@ export function FluxSchemaView({
             {/* LEGEND FOR ORANGE DOUBLE ARROW */}
             <g>
               <path
-                d="M 445 385 L 457 377 L 457 382 L 483 382 L 483 377 L 495 385 L 483 393 L 483 388 L 457 388 L 457 393 Z"
+                d="M 465 432 L 477 424 L 477 429 L 503 429 L 503 424 L 515 432 L 503 440 L 503 435 L 477 435 L 477 440 Z"
                 fill="#F97316"
                 stroke="#9A3412"
                 strokeWidth="1"
               />
-              <text x="505" y="389" fontSize="11" fontWeight="700" fill="#334155">
-                Flux bilatéraux : Physique, Financier &amp; Information (CEGID ↔ R-Project ↔ Client / Fournisseur)
+              <text x="525" y="436" fontSize="11" fontWeight="700" fill="#334155">
+                Flux bilatéraux : Physique, Transport &amp; Information (CEGID ↔ R-Project ↔ Fournisseurs CN/EU ↔ Mouliste / TIER 1)
               </text>
             </g>
 
             {/* BOTTOM GIANT SKY-BLUE ARROW: <- FLUX D'INFORMATIONS */}
             <g>
               <path
-                d="M 1290 412 L 95 412 L 95 400 L 30 426 L 95 452 L 95 440 L 1290 440 Z"
+                d="M 1352 460 L 90 460 L 90 448 L 24 474 L 90 500 L 90 488 L 1352 488 Z"
                 fill="url(#isoBottomInfo)"
                 stroke="#0284C7"
                 strokeWidth="1.8"
               />
               <text
-                x="675"
-                y="431"
+                x="705"
+                y="479"
                 textAnchor="middle"
-                fontSize="14"
+                fontSize="13.5"
                 fontWeight="800"
                 fill="#0C4A6E"
-                letterSpacing="0.6"
+                letterSpacing="0.5"
               >
-                ← FLUX D&apos;INFORMATIONS (Commande Client · Tri Resp. BE · Boucles Indices 0/A/B/C · Prénomenclature · Achats CEGID)
+                ← FLUX D&apos;INFORMATIONS (Commande TIER 1 / Mouliste · Tri Resp. BE · Boucles Indices · Prénomenclature · Achats Chine &amp; Europe)
               </text>
             </g>
           </svg>

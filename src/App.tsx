@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react';
 import { AddAppModal } from './components/AddAppModal';
 import { CompanyAndEnergyView, type CompanyTabId } from './components/CompanyAndEnergyView';
+import { CompanyManagementView } from './components/CompanyManagementView';
 import { CustomAppView } from './components/CustomAppView';
 import { DilatationView } from './components/DilatationView';
 import { Industry40View } from './components/Industry40View';
@@ -91,6 +92,7 @@ function parseUrlState(): {
     appParam === 'operations' ||
     appParam === 'my-scope' ||
     appParam === 'company' ||
+    appParam === 'company-finance' ||
     appParam === 'industry-40'
   ) {
     return { route: appParam, customAppId: null, standalone };
@@ -405,6 +407,8 @@ export default function App() {
       ? 'Ordonnancement, Jumeau & Flux'
       : activeRoute === 'company'
       ? 'Groupe RUNIPSYS, Atelier & Énergie'
+      : activeRoute === 'company-finance'
+      ? 'Gestion d’Entreprise & Rentabilité'
       : activeRoute === 'industry-40'
       ? 'Industrie 4.0 · Capteurs & Machines'
       : activeRoute === 'planner'
@@ -470,6 +474,7 @@ export default function App() {
             onOpenBending={() => navigateTo('bending', null, false)}
             onOpenLzBending={() => navigateTo('lz-bending', null, false)}
             onOpenSafetyStock={() => navigateTo('safety-stock', null, false)}
+            onOpenCompanyFinance={() => navigateTo('company-finance', null, false)}
             onOpenAddApp={() => {
               setEditingApp(null);
               setAddModalOpen(true);
@@ -612,6 +617,8 @@ export default function App() {
             onOpenDilatation={() => navigateTo('dilatation')}
           />
         )}
+
+        {activeRoute === 'company-finance' && <CompanyManagementView />}
 
         {activeRoute === 'industry-40' && (
           <Industry40View
