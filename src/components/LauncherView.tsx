@@ -41,6 +41,7 @@ interface LauncherViewProps {
   onOpenTorque: () => void;
   onOpenBending: () => void;
   onOpenLzBending: () => void;
+  onOpenNozzleBench: () => void;
   onOpenSafetyStock: () => void;
   onOpenCompanyFinance: () => void;
   onOpenAddApp: () => void;
@@ -74,6 +75,7 @@ const APP_CARD_ILLUSTRATIONS: Record<string, { src: string; fit: 'cover' | 'cont
   torque: { src: PRODUCT_FAMILIES[1].realisticImageUrl, fit: 'cover' },
   bending: { src: PRODUCT_FAMILIES[4].realisticImageUrl, fit: 'cover' },
   'lz-bending': { src: thermalGaugeImg, fit: 'cover' },
+  'nozzle-heating-bench': { src: thermalGaugeImg, fit: 'cover' },
   'safety-stock': { src: logisticsFlowImg, fit: 'cover' },
   'modeler-3d': {
     src: PRODUCT_FAMILIES[3].realisticImageUrl,
@@ -102,6 +104,7 @@ export function LauncherView({
   onOpenTorque,
   onOpenBending,
   onOpenLzBending,
+  onOpenNozzleBench,
   onOpenSafetyStock,
   onOpenCompanyFinance,
   onOpenAddApp,
@@ -207,6 +210,13 @@ export function LauncherView({
                 className="px-3.5 py-2 text-xs font-bold text-cyan-200 bg-slate-800 hover:bg-slate-700 border border-cyan-500/70 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 L/Z &amp; Flexion ΔL →
+              </button>
+              <button
+                type="button"
+                onClick={onOpenNozzleBench}
+                className="px-3.5 py-2 text-xs font-bold text-orange-200 bg-slate-800 hover:bg-slate-700 border border-orange-500/70 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Banc Chauffe Buse →
               </button>
               <button
                 type="button"

@@ -97,6 +97,21 @@ export const DEFAULT_APPS: LauncherAppItem[] = [
     createdAt: '2026-01-10T09:09:15.000Z',
   },
   {
+    id: 'app-nozzle-heating-bench',
+    title: 'Banc d’Essai Chauffe Buse',
+    subtitle: 'Espacement max colliers, THC & Gains Multizone',
+    description:
+      'Banc virtuel calibré sur les 135 essais RUNIPSYS (Z156–Z832, Ø37) : profil thermique 1D + caméra IR, anticipation des distances max, position THC, H380 et matrice gains (+11,3 k€/an).',
+    category: 'Calcul',
+    icon: 'flame',
+    accentColor: '#EA580C',
+    isBuiltin: true,
+    builtinRoute: 'nozzle-heating-bench',
+    pinned: true,
+    kind: 'builtin',
+    createdAt: '2026-01-10T09:09:20.000Z',
+  },
+  {
     id: 'app-safety-stock',
     title: 'Stock de Sécurité Client',
     subtitle: 'Réservoir de stock, prod. normale + surprod. & planning ISO',

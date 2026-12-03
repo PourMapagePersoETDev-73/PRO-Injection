@@ -20,6 +20,7 @@ import { ThermoBarView } from './components/thermobar/ThermoBarView';
 import { TorqueCalcView } from './components/calculators/TorqueCalcView';
 import { TubeBendingView } from './components/calculators/TubeBendingView';
 import { LzBendingSimView } from './components/calculators/LzBendingSimView';
+import { NozzleHeatingBenchView } from './components/calculators/NozzleHeatingBenchView';
 import { SafetyStockView } from './components/calculators/SafetyStockView';
 import { TopNav } from './components/TopNav';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
@@ -86,6 +87,7 @@ function parseUrlState(): {
     appParam === 'torque' ||
     appParam === 'bending' ||
     appParam === 'lz-bending' ||
+    appParam === 'nozzle-heating-bench' ||
     appParam === 'safety-stock' ||
     appParam === 'modeler-3d' ||
     appParam === 'planner' ||
@@ -399,6 +401,8 @@ export default function App() {
       ? 'Flexion Barre & Tube Øi/Øe'
       : activeRoute === 'lz-bending'
       ? 'L/Z & Flexion par Dilatation'
+      : activeRoute === 'nozzle-heating-bench'
+      ? 'Banc d’Essai Chauffe Buse'
       : activeRoute === 'safety-stock'
       ? 'Stock de Sécurité Client'
       : activeRoute === 'modeler-3d'
@@ -473,6 +477,7 @@ export default function App() {
             onOpenTorque={() => navigateTo('torque', null, false)}
             onOpenBending={() => navigateTo('bending', null, false)}
             onOpenLzBending={() => navigateTo('lz-bending', null, false)}
+            onOpenNozzleBench={() => navigateTo('nozzle-heating-bench', null, false)}
             onOpenSafetyStock={() => navigateTo('safety-stock', null, false)}
             onOpenCompanyFinance={() => navigateTo('company-finance', null, false)}
             onOpenAddApp={() => {
@@ -572,6 +577,17 @@ export default function App() {
             onOpenThermoBar={() => navigateTo('thermobar', null, false)}
             onOpenTorque={() => navigateTo('torque', null, false)}
             onOpenBending={() => navigateTo('bending', null, false)}
+          />
+        )}
+
+        {activeRoute === 'nozzle-heating-bench' && (
+          <NozzleHeatingBenchView
+            onSendToDilatation={(tempFinalC, lengthMm, label) => {
+              setDilatationPreset({ tempFinalC, lengthMm, label });
+              navigateTo('dilatation');
+            }}
+            onOpenLzBending={() => navigateTo('lz-bending', null, false)}
+            onOpenInteractiveProduct={() => navigateTo('interactive-product', null, false)}
           />
         )}
 

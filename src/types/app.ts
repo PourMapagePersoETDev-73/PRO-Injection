@@ -6,6 +6,7 @@ export type BuiltinRouteId =
   | 'torque'
   | 'bending'
   | 'lz-bending'
+  | 'nozzle-heating-bench'
   | 'safety-stock'
   | 'modeler-3d'
   | 'planner'
