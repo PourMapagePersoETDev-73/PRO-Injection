@@ -24,7 +24,13 @@ interface MyRolePerimeterViewProps {
   onNavigate: (route: BuiltinRouteId) => void;
 }
 
-type RoleHatId = 'all' | 'indus' | 'standard' | 'rnd_prod' | 'sav_support';
+type RoleHatId = string;
+
+interface RoleHatConfig {
+  id: string;
+  label: string;
+  period: string;
+}
 
 interface FlowStageScope {
   id: string;
@@ -33,7 +39,7 @@ interface FlowStageScope {
   fullTitle: string;
   raciBadge: string;
   raciTone: 'pilot' | 'arbitre' | 'support';
-  hats: Exclude<RoleHatId, 'all'>[];
+  hats: string[];
   perimeterSummary: string;
   concreteActions: string[];
   tools: string[];
@@ -85,6 +91,7 @@ interface MyRoleContentState {
   heroTitle: string;
   heroSubtitle: string;
   heroKpis: HeroKpiItem[];
+  roleHats: RoleHatConfig[];
   section1Title: string;
   section1Subtitle: string;
   topBridgeTitle: string;
@@ -107,7 +114,7 @@ interface MyRoleContentState {
 
 const STORAGE_KEY = 'runipsys_my_role_scope_v1';
 
-const ROLE_HATS: { id: RoleHatId; label: string; period: string }[] = [
+const DEFAULT_ROLE_HATS: RoleHatConfig[] = [
   { id: 'all', label: 'Vue Globale (Mon Périmètre)', period: '2008 – 2026' },
   { id: 'indus', label: 'Resp. Produit & Indus.', period: '2024 – 2026' },
   { id: 'standard', label: 'Resp. Standardisation & CAO→ERP', period: '2022 – 2024' },
@@ -150,15 +157,16 @@ const DEFAULT_CONTENT: MyRoleContentState = {
       subClass: 'text-slate-300',
     },
   ],
+  roleHats: DEFAULT_ROLE_HATS,
   section1Title: '1. Cartographie de Mon Rôle & Périmètre dans le Flux Global (Cliquez une étape)',
   section1Subtitle:
-    'Filtrez par « casquette » pour isoler vos responsabilités à chaque étape, puis cliquez sur un bloc du flux pour voir ou modifier votre RACI et vos phrases.',
+    'Filtrez par « poste » pour isoler vos responsabilités à chaque étape, puis cliquez sur un bloc du flux pour voir ou modifier librement vos textes, outils et rôles.',
   topBridgeTitle:
     'PÉRIMÈTRE D’ARBITRAGE TRANSVERSE : BE ↔ STANDARDISATION CAO/ERP ↔ ACHATS ↔ PRODUCTION ↔ SAV (3 PAYS · 7 PERS.)',
   topBridgeSubtitle:
     'Management opérationnel · Standards ISO 9001 · Sécurité & Ergonomie terrain · Résolution aléas vie série',
   loopPhrase:
-    '← BOUCLE AMÉLIORATION CONTINUE : Retour SAV & Terrain → A3 / AMDEC → Mise à jour Standards SolidWorks & Gammes ERP',
+    'BOUCLE AMÉLIORATION CONTINUE : Retour SAV & Terrain → A3 / AMDEC → Mise à jour Standards SolidWorks & Gammes ERP',
   stages: [
     {
       id: 'stage-cdc',
@@ -458,15 +466,26 @@ const DEFAULT_CONTENT: MyRoleContentState = {
     'A3 · AMDEC · SWOT · 5S · ISO 9001 · Ergonomie postes · SolidWorks PDM · Access · Cegid PMI · Trello · Génie Industriel (VAE 2026).',
 };
 
+const OLD_LOOP_PREFIX = '← BOUCLE AMÉLIORATION CONTINUE :';
+
 function loadContent(): MyRoleContentState {
   if (typeof window === 'undefined') return DEFAULT_CONTENT;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_CONTENT;
     const parsed = JSON.parse(raw) as Partial<MyRoleContentState>;
+    const normalizedLoop =
+      typeof parsed.loopPhrase === 'string' && parsed.loopPhrase.startsWith(OLD_LOOP_PREFIX)
+        ? parsed.loopPhrase.replace(/^←\s*/, '')
+        : parsed.loopPhrase;
     return {
       ...DEFAULT_CONTENT,
       ...parsed,
+      loopPhrase: normalizedLoop || DEFAULT_CONTENT.loopPhrase,
+      roleHats:
+        Array.isArray(parsed.roleHats) && parsed.roleHats.length >= 2
+          ? parsed.roleHats
+          : DEFAULT_ROLE_HATS,
       heroKpis:
         Array.isArray(parsed.heroKpis) && parsed.heroKpis.length === DEFAULT_CONTENT.heroKpis.length
           ? parsed.heroKpis
@@ -504,6 +523,7 @@ function loadContent(): MyRoleContentState {
 export function MyRolePerimeterView({ onNavigate }: MyRolePerimeterViewProps) {
   const [content, setContent] = useState<MyRoleContentState>(loadContent);
   const [editMode, setEditMode] = useState(false);
+  const [editPostesPanel, setEditPostesPanel] = useState(false);
   const [activeHat, setActiveHat] = useState<RoleHatId>('all');
   const [selectedStageId, setSelectedStageId] = useState<string>('stage-erp');
 
@@ -518,6 +538,11 @@ export function MyRolePerimeterView({ onNavigate }: MyRolePerimeterViewProps) {
   const selectedStage = useMemo(
     () => content.stages.find((s) => s.id === selectedStageId) ?? content.stages[0],
     [content.stages, selectedStageId]
+  );
+
+  const activeHatObj = useMemo(
+    () => content.roleHats.find((h) => h.id === activeHat) ?? content.roleHats[0],
+    [content.roleHats, activeHat]
   );
 
   const isStageHighlighted = (stage: FlowStageScope) =>
@@ -537,6 +562,56 @@ export function MyRolePerimeterView({ onNavigate }: MyRolePerimeterViewProps) {
     }));
   };
 
+  const toggleStageHat = (stageId: string, hatId: string) => {
+    if (hatId === 'all') return;
+    setContent((prev) => ({
+      ...prev,
+      stages: prev.stages.map((s) => {
+        if (s.id !== stageId) return s;
+        const exists = s.hats.includes(hatId);
+        return {
+          ...s,
+          hats: exists ? s.hats.filter((h) => h !== hatId) : [...s.hats, hatId],
+        };
+      }),
+    }));
+  };
+
+  const updateRoleHat = (hatId: string, patch: Partial<RoleHatConfig>) => {
+    setContent((prev) => ({
+      ...prev,
+      roleHats: prev.roleHats.map((h) => (h.id === hatId ? { ...h, ...patch } : h)),
+    }));
+  };
+
+  const addRoleHat = () => {
+    const newId = `custom_${Date.now()}`;
+    const newHat: RoleHatConfig = {
+      id: newId,
+      label: 'Nouveau Poste',
+      period: '2026',
+    };
+    setContent((prev) => ({
+      ...prev,
+      roleHats: [...prev.roleHats, newHat],
+    }));
+    setActiveHat(newId);
+    setEditPostesPanel(true);
+  };
+
+  const removeRoleHat = (hatId: string) => {
+    if (hatId === 'all') return;
+    setContent((prev) => ({
+      ...prev,
+      roleHats: prev.roleHats.filter((h) => h.id !== hatId),
+      stages: prev.stages.map((s) => ({
+        ...s,
+        hats: s.hats.filter((h) => h !== hatId),
+      })),
+    }));
+    if (activeHat === hatId) setActiveHat('all');
+  };
+
   const updateStageAction = (stageId: string, idx: number, value: string) => {
     setContent((prev) => ({
       ...prev,
@@ -549,8 +624,35 @@ export function MyRolePerimeterView({ onNavigate }: MyRolePerimeterViewProps) {
     }));
   };
 
+  const addStageAction = (stageId: string) => {
+    setContent((prev) => ({
+      ...prev,
+      stages: prev.stages.map((s) =>
+        s.id === stageId ? { ...s, concreteActions: [...s.concreteActions, 'Nouvelle action / livrable'] } : s
+      ),
+    }));
+  };
+
+  const removeStageAction = (stageId: string, idx: number) => {
+    setContent((prev) => ({
+      ...prev,
+      stages: prev.stages.map((s) => {
+        if (s.id !== stageId || s.concreteActions.length <= 1) return s;
+        return { ...s, concreteActions: s.concreteActions.filter((_, i) => i !== idx) };
+      }),
+    }));
+  };
+
+  const goAdjacentStage = (dir: -1 | 1) => {
+    const curIdx = content.stages.findIndex((s) => s.id === selectedStage.id);
+    if (curIdx === -1) return;
+    const nextIdx = (curIdx + dir + content.stages.length) % content.stages.length;
+    setSelectedStageId(content.stages[nextIdx].id);
+  };
+
   const handleResetAll = () => {
     setContent(DEFAULT_CONTENT);
+    setActiveHat('all');
     localStorage.removeItem(STORAGE_KEY);
   };
 
@@ -689,36 +791,55 @@ export function MyRolePerimeterView({ onNavigate }: MyRolePerimeterViewProps) {
 
       {/* SECTION 1: ROLE / HAT SELECTOR & INTERACTIVE FLOW DIAGRAM */}
       <section className="bg-white border border-slate-300 rounded-xl p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="space-y-1 flex-1">
-            {editMode ? (
-              <div className="space-y-1.5">
-                <input
-                  type="text"
-                  value={content.section1Title}
-                  onChange={(e) => updateField('section1Title', e.target.value)}
-                  className="w-full px-2.5 py-1 text-sm font-extrabold text-slate-950 bg-slate-50 border border-sky-400 rounded-md"
-                />
-                <input
-                  type="text"
-                  value={content.section1Subtitle}
-                  onChange={(e) => updateField('section1Subtitle', e.target.value)}
-                  className="w-full px-2.5 py-1 text-xs text-slate-700 bg-slate-50 border border-slate-300 rounded-md"
-                />
-              </div>
-            ) : (
-              <>
-                <h2 className="text-sm sm:text-base font-extrabold text-slate-950 flex items-center gap-2">
-                  <Layers className="w-4 h-4 text-sky-700 shrink-0" />
-                  <span>{content.section1Title}</span>
-                </h2>
-                <p className="text-xs text-slate-600">{content.section1Subtitle}</p>
-              </>
-            )}
+        <div className="flex flex-col gap-3.5">
+          {/* Full-width Title Row (no squeezing!) */}
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div className="space-y-1 flex-1 min-w-0">
+              {editMode ? (
+                <div className="space-y-1.5">
+                  <input
+                    type="text"
+                    value={content.section1Title}
+                    onChange={(e) => updateField('section1Title', e.target.value)}
+                    className="w-full px-2.5 py-1 text-sm font-extrabold text-slate-950 bg-slate-50 border border-sky-400 rounded-md"
+                  />
+                  <input
+                    type="text"
+                    value={content.section1Subtitle}
+                    onChange={(e) => updateField('section1Subtitle', e.target.value)}
+                    className="w-full px-2.5 py-1 text-xs text-slate-700 bg-slate-50 border border-slate-300 rounded-md"
+                  />
+                </div>
+              ) : (
+                <>
+                  <h2 className="text-base sm:text-lg font-extrabold text-slate-950 flex items-center gap-2">
+                    <Layers className="w-4 h-4 text-sky-700 shrink-0" />
+                    <span>{content.section1Title}</span>
+                  </h2>
+                  <p className="text-xs text-slate-600">{content.section1Subtitle}</p>
+                </>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setEditPostesPanel((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                  editPostesPanel
+                    ? 'bg-sky-700 text-white border-sky-700'
+                    : 'bg-sky-50 hover:bg-sky-100 text-sky-900 border-sky-300'
+                }`}
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>{editPostesPanel ? 'Fermer config. postes' : 'Configurer postes & étapes'}</span>
+              </button>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            {ROLE_HATS.map((hat) => {
+          {/* Role / Hat Selector Pills across full width */}
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
+            {content.roleHats.map((hat) => {
               const active = activeHat === hat.id;
               return (
                 <button
@@ -736,7 +857,89 @@ export function MyRolePerimeterView({ onNavigate }: MyRolePerimeterViewProps) {
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={addRoleHat}
+              className="px-2.5 py-1.5 rounded-lg text-xs font-bold border border-dashed border-sky-400 text-sky-800 bg-sky-50/70 hover:bg-sky-100 cursor-pointer"
+            >
+              + Ajouter un poste
+            </button>
           </div>
+
+          {/* Easy Role / Stage Association Panel */}
+          {(editPostesPanel || editMode) && (
+            <div className="rounded-xl border border-sky-300 bg-sky-50/70 p-3.5 space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-extrabold text-sky-950">
+                  Configuration du poste sélectionné : « {activeHatObj.label} »
+                </div>
+                {activeHatObj.id !== 'all' && (
+                  <button
+                    type="button"
+                    onClick={() => removeRoleHat(activeHatObj.id)}
+                    className="px-2.5 py-1 text-[11px] font-bold text-red-700 bg-white border border-red-300 rounded hover:bg-red-50 cursor-pointer"
+                  >
+                    Supprimer ce poste
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-0.5">Intitulé du poste / filtre</label>
+                  <input
+                    type="text"
+                    value={activeHatObj.label}
+                    onChange={(e) => updateRoleHat(activeHatObj.id, { label: e.target.value })}
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded font-bold text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-0.5">Période affichée</label>
+                  <input
+                    type="text"
+                    value={activeHatObj.period}
+                    onChange={(e) => updateRoleHat(activeHatObj.id, { period: e.target.value })}
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded font-mono text-slate-800"
+                  />
+                </div>
+              </div>
+
+              {activeHatObj.id === 'all' ? (
+                <p className="text-[11px] text-slate-700">
+                  « Vue Globale » met en avant les 8 étapes. Cliquez sur un poste spécifique ci-dessus (ou ajoutez-en un) pour choisir facilement quelles étapes s’allument pour ce poste.
+                </p>
+              ) : (
+                <div className="space-y-1.5">
+                  <div className="font-bold text-slate-800">
+                    Cliquez sur les étapes actives pour « {activeHatObj.label} » :
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {content.stages.map((st) => {
+                      const included = st.hats.includes(activeHatObj.id);
+                      return (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => toggleStageHat(st.id, activeHatObj.id)}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-bold transition-colors cursor-pointer ${
+                            included
+                              ? 'bg-emerald-600 text-white border-emerald-700'
+                              : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+                          }`}
+                        >
+                          <span>{included ? '✓' : '+'}</span>
+                          <span>
+                            {st.stepNum}. {st.shortTitle}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* INLINE DIAGRAM BANNER PHRASES EDITOR (WHEN EDIT MODE ON) */}
@@ -943,16 +1146,38 @@ export function MyRolePerimeterView({ onNavigate }: MyRolePerimeterViewProps) {
         {/* SELECTED STAGE DEEP-DIVE PANEL (DIRECTLY EDITABLE) */}
         <div className="rounded-xl border border-sky-200 bg-sky-50/40 p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sky-200/70 pb-2">
-            <span className="text-xs font-extrabold text-sky-950">
-              Détail de l’étape sélectionnée · Étape {selectedStage.stepNum}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-extrabold text-sky-950">
+                Détail de l’étape sélectionnée · Étape {selectedStage.stepNum} / {content.stages.length}
+              </span>
+              <div className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => goAdjacentStage(-1)}
+                  className="px-2 py-0.5 text-[11px] font-bold bg-white border border-slate-300 rounded hover:bg-slate-100 cursor-pointer"
+                >
+                  ← Étape préc.
+                </button>
+                <button
+                  type="button"
+                  onClick={() => goAdjacentStage(1)}
+                  className="px-2 py-0.5 text-[11px] font-bold bg-white border border-slate-300 rounded hover:bg-slate-100 cursor-pointer"
+                >
+                  Étape suiv. →
+                </button>
+              </div>
+            </div>
             <button
               type="button"
               onClick={() => setEditMode((v) => !v)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-md bg-white border border-sky-300 text-sky-800 hover:bg-sky-100 cursor-pointer"
+              className={`inline-flex items-center gap-1 px-3 py-1 text-[11px] font-bold rounded-md border cursor-pointer ${
+                editMode
+                  ? 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700'
+                  : 'bg-white border-sky-300 text-sky-800 hover:bg-sky-100'
+              }`}
             >
               {editMode ? <Check className="w-3 h-3" /> : <Edit3 className="w-3 h-3" />}
-              <span>{editMode ? 'Enregistrer / Fermer édition' : 'Modifier les phrases de cette étape'}</span>
+              <span>{editMode ? 'Terminer & enregistrer' : 'Modifier tout le texte de cette étape'}</span>
             </button>
           </div>
 
@@ -960,14 +1185,14 @@ export function MyRolePerimeterView({ onNavigate }: MyRolePerimeterViewProps) {
             <div className="lg:col-span-5 space-y-2">
               {editMode ? (
                 <div className="space-y-2 text-xs">
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-3 gap-2">
                     <div>
-                      <label className="block font-bold text-slate-700 mb-0.5">Titre court (schéma)</label>
+                      <label className="block font-bold text-slate-700 mb-0.5">Titre court (bloc)</label>
                       <input
                         type="text"
                         value={selectedStage.shortTitle}
                         onChange={(e) => updateStage(selectedStage.id, { shortTitle: e.target.value })}
-                        className="w-full px-2.5 py-1 bg-white border border-slate-300 rounded font-bold text-slate-900"
+                        className="w-full px-2 py-1 bg-white border border-slate-300 rounded font-bold text-slate-900"
                       />
                     </div>
                     <div>
@@ -976,8 +1201,24 @@ export function MyRolePerimeterView({ onNavigate }: MyRolePerimeterViewProps) {
                         type="text"
                         value={selectedStage.raciBadge}
                         onChange={(e) => updateStage(selectedStage.id, { raciBadge: e.target.value })}
-                        className="w-full px-2.5 py-1 bg-white border border-slate-300 rounded font-bold text-slate-900"
+                        className="w-full px-2 py-1 bg-white border border-slate-300 rounded font-bold text-slate-900"
                       />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-0.5">Couleur bloc</label>
+                      <select
+                        value={selectedStage.raciTone}
+                        onChange={(e) =>
+                          updateStage(selectedStage.id, {
+                            raciTone: e.target.value as FlowStageScope['raciTone'],
+                          })
+                        }
+                        className="w-full px-2 py-1 bg-white border border-slate-300 rounded font-semibold text-slate-900"
+                      >
+                        <option value="pilot">Pilote (Bleu)</option>
+                        <option value="arbitre">Arbitre (Orange)</option>
+                        <option value="support">Support (Gris)</option>
+                      </select>
                     </div>
                   </div>
                   <div>
@@ -1008,6 +1249,51 @@ export function MyRolePerimeterView({ onNavigate }: MyRolePerimeterViewProps) {
                       }
                       className="w-full px-2.5 py-1 bg-white border border-slate-300 rounded text-slate-800"
                     />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-0.5">
+                      Outils &amp; logiciels (séparés par une virgule)
+                    </label>
+                    <input
+                      type="text"
+                      value={selectedStage.tools.join(', ')}
+                      onChange={(e) =>
+                        updateStage(selectedStage.id, {
+                          tools: e.target.value
+                            .split(',')
+                            .map((item) => item.trim())
+                            .filter(Boolean),
+                        })
+                      }
+                      className="w-full px-2.5 py-1 bg-white border border-slate-300 rounded font-mono text-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">
+                      Postes associés à cette étape :
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {content.roleHats
+                        .filter((h) => h.id !== 'all')
+                        .map((hat) => {
+                          const checked = selectedStage.hats.includes(hat.id);
+                          return (
+                            <button
+                              key={hat.id}
+                              type="button"
+                              onClick={() => toggleStageHat(selectedStage.id, hat.id)}
+                              className={`px-2 py-0.5 rounded border text-[11px] font-bold cursor-pointer ${
+                                checked
+                                  ? 'bg-[#0B192C] text-white border-[#0B192C]'
+                                  : 'bg-white text-slate-600 border-slate-300'
+                              }`}
+                            >
+                              {checked ? '✓ ' : '+ '}
+                              {hat.label}
+                            </button>
+                          );
+                        })}
+                    </div>
                   </div>
                 </div>
               ) : (
@@ -1041,19 +1327,41 @@ export function MyRolePerimeterView({ onNavigate }: MyRolePerimeterViewProps) {
             </div>
 
             <div className="lg:col-span-4 space-y-1.5">
-              <div className="text-xs font-extrabold text-slate-900">
-                Missions &amp; Livrables concrets {editMode ? '(1ère phrase affichée sur le schéma)' : ':'}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-extrabold text-slate-900">
+                  Missions &amp; Livrables concrets {editMode ? '(1ère ligne = texte sur le bloc)' : ':'}
+                </span>
+                {editMode && (
+                  <button
+                    type="button"
+                    onClick={() => addStageAction(selectedStage.id)}
+                    className="px-2 py-0.5 text-[11px] font-bold bg-white border border-emerald-400 text-emerald-800 rounded hover:bg-emerald-50 cursor-pointer"
+                  >
+                    + Ligne
+                  </button>
+                )}
               </div>
               {editMode ? (
                 <div className="space-y-1.5">
                   {selectedStage.concreteActions.map((act, idx) => (
-                    <input
-                      key={idx}
-                      type="text"
-                      value={act}
-                      onChange={(e) => updateStageAction(selectedStage.id, idx, e.target.value)}
-                      className="w-full px-2.5 py-1 text-xs bg-white border border-slate-300 rounded text-slate-900"
-                    />
+                    <div key={idx} className="flex items-center gap-1">
+                      <input
+                        type="text"
+                        value={act}
+                        onChange={(e) => updateStageAction(selectedStage.id, idx, e.target.value)}
+                        className="flex-1 px-2.5 py-1 text-xs bg-white border border-slate-300 rounded text-slate-900"
+                      />
+                      {selectedStage.concreteActions.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removeStageAction(selectedStage.id, idx)}
+                          title="Supprimer cette ligne"
+                          className="px-2 py-1 text-xs font-bold text-red-700 bg-white border border-slate-300 rounded hover:bg-red-50 cursor-pointer"
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
                   ))}
                 </div>
               ) : (
@@ -1086,14 +1394,28 @@ export function MyRolePerimeterView({ onNavigate }: MyRolePerimeterViewProps) {
                   </p>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() => onNavigate(selectedStage.linkedRoute)}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg cursor-pointer"
-              >
-                <span>{selectedStage.linkedLabel}</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </button>
+              {editMode ? (
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                    Texte du bouton lien
+                  </label>
+                  <input
+                    type="text"
+                    value={selectedStage.linkedLabel}
+                    onChange={(e) => updateStage(selectedStage.id, { linkedLabel: e.target.value })}
+                    className="w-full px-2 py-1 text-xs bg-slate-50 border border-slate-300 rounded font-bold text-sky-800"
+                  />
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onNavigate(selectedStage.linkedRoute)}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg cursor-pointer"
+                >
+                  <span>{selectedStage.linkedLabel}</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </div>
         </div>

@@ -1239,6 +1239,12 @@ export function FluxSchemaView({
                   onChange={(e) => handleUpdateFluxText('moldmakerTitle', e.target.value)}
                   className="w-full mt-1 px-2 py-1 bg-white border border-slate-300 rounded text-[11px]"
                 />
+                <input
+                  type="text"
+                  value={fluxTexts.moldmakerSubtitle}
+                  onChange={(e) => handleUpdateFluxText('moldmakerSubtitle', e.target.value)}
+                  className="w-full mt-1 px-2 py-1 bg-white border border-slate-300 rounded text-[11px]"
+                />
               </div>
               <div>
                 <label className="block font-bold text-slate-700 mb-0.5">TIER 1 Usine Injection</label>
@@ -1262,14 +1268,78 @@ export function FluxSchemaView({
                 />
               </div>
             </div>
-            <div>
-              <label className="block font-bold text-slate-700 mb-0.5">Légende flux bilatéraux</label>
-              <input
-                type="text"
-                value={fluxTexts.bilateralLegend}
-                onChange={(e) => handleUpdateFluxText('bilateralLegend', e.target.value)}
-                className="w-full px-2.5 py-1 bg-white border border-slate-300 rounded"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <div>
+                <label className="block font-bold text-slate-700 mb-0.5">Transport CN→EU &amp; Tag</label>
+                <input
+                  type="text"
+                  value={fluxTexts.cnTransportTitle}
+                  onChange={(e) => handleUpdateFluxText('cnTransportTitle', e.target.value)}
+                  className="w-full px-2 py-1 bg-white border border-slate-300 rounded font-semibold"
+                />
+                <input
+                  type="text"
+                  value={fluxTexts.cnTransportImpactTag}
+                  onChange={(e) => handleUpdateFluxText('cnTransportImpactTag', e.target.value)}
+                  className="w-full mt-1 px-2 py-1 bg-white border border-slate-300 rounded text-[11px]"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-0.5">Transport Route EU</label>
+                <input
+                  type="text"
+                  value={fluxTexts.euTransportTitle}
+                  onChange={(e) => handleUpdateFluxText('euTransportTitle', e.target.value)}
+                  className="w-full px-2 py-1 bg-white border border-slate-300 rounded font-semibold"
+                />
+                <input
+                  type="text"
+                  value={fluxTexts.euTransportSubtitle}
+                  onChange={(e) => handleUpdateFluxText('euTransportSubtitle', e.target.value)}
+                  className="w-full mt-1 px-2 py-1 bg-white border border-slate-300 rounded text-[11px]"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-0.5">Flèche RUNIPSYS ↔ Mouliste</label>
+                <div className="grid grid-cols-2 gap-1">
+                  <input
+                    type="text"
+                    value={fluxTexts.arrowExpeLine1}
+                    onChange={(e) => handleUpdateFluxText('arrowExpeLine1', e.target.value)}
+                    className="w-full px-2 py-1 bg-white border border-slate-300 rounded text-[11px]"
+                  />
+                  <input
+                    type="text"
+                    value={fluxTexts.arrowExpeLine2}
+                    onChange={(e) => handleUpdateFluxText('arrowExpeLine2', e.target.value)}
+                    className="w-full px-2 py-1 bg-white border border-slate-300 rounded text-[11px]"
+                  />
+                </div>
+                <label className="block font-bold text-slate-700 mt-1 mb-0.5">Flèche Mouliste ↔ TIER 1</label>
+                <div className="grid grid-cols-2 gap-1">
+                  <input
+                    type="text"
+                    value={fluxTexts.arrowSavLine1}
+                    onChange={(e) => handleUpdateFluxText('arrowSavLine1', e.target.value)}
+                    className="w-full px-2 py-1 bg-white border border-slate-300 rounded text-[11px]"
+                  />
+                  <input
+                    type="text"
+                    value={fluxTexts.arrowSavLine2}
+                    onChange={(e) => handleUpdateFluxText('arrowSavLine2', e.target.value)}
+                    className="w-full px-2 py-1 bg-white border border-slate-300 rounded text-[11px]"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-0.5">Légende flux bilatéraux</label>
+                <textarea
+                  rows={3}
+                  value={fluxTexts.bilateralLegend}
+                  onChange={(e) => handleUpdateFluxText('bilateralLegend', e.target.value)}
+                  className="w-full px-2 py-1 bg-white border border-slate-300 rounded text-[11px]"
+                />
+              </div>
             </div>
           </div>
         )}
@@ -1542,8 +1612,11 @@ export function FluxSchemaView({
               <text x="954" y="352" textAnchor="middle" fontSize="13" fontWeight="800" fill="#0F172A">
                 {fluxTexts.moldmakerTitle}
               </text>
-              <text x="954" y="369" textAnchor="middle" fontSize="10.5" fontWeight="600" fill="#475569">
-                {fluxTexts.moldmakerSubtitle} · Ind {enterpriseInput.avgClientIndices.toFixed(1)}
+              <text x="954" y="368" textAnchor="middle" fontSize="10.2" fontWeight="600" fill="#475569">
+                {fluxTexts.moldmakerSubtitle}
+              </text>
+              <text x="954" y="382" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#B45309">
+                Moy. indices client : {enterpriseInput.avgClientIndices.toFixed(1)} ind.
               </text>
               {(() => {
                 const c = statusColors(nodeLoadById.logistics.status);
@@ -2000,45 +2073,111 @@ export function FluxSchemaView({
             })}
           </div>
 
-          <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-            <div>
-              <span className="font-bold text-amber-950 block">Déclencheur R-Project ({selectedLoop.code}) :</span>
-              {editPhrasesMode ? (
-                <input
-                  type="text"
-                  value={selectedLoop.rProjectTrigger}
-                  onChange={(e) => handleUpdateSelectedLoop({ rProjectTrigger: e.target.value })}
-                  className="w-full mt-1 px-2 py-1 bg-white border border-amber-300 rounded font-mono text-slate-900"
-                />
-              ) : (
-                <span className="font-mono text-slate-800">{selectedLoop.rProjectTrigger}</span>
-              )}
-            </div>
-            <div>
-              <span className="font-bold text-red-800 block">Risque de blocage :</span>
-              {editPhrasesMode ? (
-                <input
-                  type="text"
-                  value={selectedLoop.blockingRisk}
-                  onChange={(e) => handleUpdateSelectedLoop({ blockingRisk: e.target.value })}
-                  className="w-full mt-1 px-2 py-1 bg-white border border-red-300 rounded text-slate-900"
-                />
-              ) : (
-                <span className="text-slate-800">{selectedLoop.blockingRisk}</span>
-              )}
-            </div>
-            <div>
-              <span className="font-bold text-emerald-900 block">Parade experte :</span>
-              {editPhrasesMode ? (
-                <input
-                  type="text"
-                  value={selectedLoop.mitigation}
-                  onChange={(e) => handleUpdateSelectedLoop({ mitigation: e.target.value })}
-                  className="w-full mt-1 px-2 py-1 bg-white border border-emerald-300 rounded text-slate-900 font-medium"
-                />
-              ) : (
-                <span className="text-slate-900 font-medium">{selectedLoop.mitigation}</span>
-              )}
+          <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-3 text-xs">
+            {editPhrasesMode && (
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 pb-2.5 border-b border-amber-200">
+                <div className="md:col-span-4">
+                  <label className="block font-bold text-amber-950 mb-0.5">
+                    Titre de la boucle ({selectedLoop.code})
+                  </label>
+                  <input
+                    type="text"
+                    value={selectedLoop.title}
+                    onChange={(e) => handleUpdateSelectedLoop({ title: e.target.value })}
+                    className="w-full px-2 py-1 bg-white border border-amber-300 rounded font-bold text-slate-900"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block font-bold text-slate-700 mb-0.5">Acteur amont</label>
+                  <input
+                    type="text"
+                    value={selectedLoop.fromActor}
+                    onChange={(e) => handleUpdateSelectedLoop({ fromActor: e.target.value })}
+                    className="w-full px-2 py-1 bg-white border border-slate-300 rounded text-slate-900"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block font-bold text-slate-700 mb-0.5">Acteur aval</label>
+                  <input
+                    type="text"
+                    value={selectedLoop.toActor}
+                    onChange={(e) => handleUpdateSelectedLoop({ toActor: e.target.value })}
+                    className="w-full px-2 py-1 bg-white border border-slate-300 rounded text-slate-900"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block font-bold text-red-800 mb-0.5">+ h BE</label>
+                  <input
+                    type="number"
+                    step={0.5}
+                    min={0}
+                    value={selectedLoop.studyTimeImpactHours}
+                    onChange={(e) =>
+                      handleUpdateSelectedLoop({
+                        studyTimeImpactHours: Number(e.target.value) || 0,
+                      })
+                    }
+                    className="w-full px-2 py-1 bg-white border border-red-300 rounded font-mono text-red-800"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block font-bold text-red-800 mb-0.5">+ j cal.</label>
+                  <input
+                    type="number"
+                    step={1}
+                    min={0}
+                    value={selectedLoop.calendarDaysImpact}
+                    onChange={(e) =>
+                      handleUpdateSelectedLoop({
+                        calendarDaysImpact: Number(e.target.value) || 0,
+                      })
+                    }
+                    className="w-full px-2 py-1 bg-white border border-red-300 rounded font-mono text-red-800"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div>
+                <span className="font-bold text-amber-950 block">Déclencheur R-Project ({selectedLoop.code}) :</span>
+                {editPhrasesMode ? (
+                  <input
+                    type="text"
+                    value={selectedLoop.rProjectTrigger}
+                    onChange={(e) => handleUpdateSelectedLoop({ rProjectTrigger: e.target.value })}
+                    className="w-full mt-1 px-2 py-1 bg-white border border-amber-300 rounded font-mono text-slate-900"
+                  />
+                ) : (
+                  <span className="font-mono text-slate-800">{selectedLoop.rProjectTrigger}</span>
+                )}
+              </div>
+              <div>
+                <span className="font-bold text-red-800 block">Risque de blocage :</span>
+                {editPhrasesMode ? (
+                  <input
+                    type="text"
+                    value={selectedLoop.blockingRisk}
+                    onChange={(e) => handleUpdateSelectedLoop({ blockingRisk: e.target.value })}
+                    className="w-full mt-1 px-2 py-1 bg-white border border-red-300 rounded text-slate-900"
+                  />
+                ) : (
+                  <span className="text-slate-800">{selectedLoop.blockingRisk}</span>
+                )}
+              </div>
+              <div>
+                <span className="font-bold text-emerald-900 block">Parade experte :</span>
+                {editPhrasesMode ? (
+                  <input
+                    type="text"
+                    value={selectedLoop.mitigation}
+                    onChange={(e) => handleUpdateSelectedLoop({ mitigation: e.target.value })}
+                    className="w-full mt-1 px-2 py-1 bg-white border border-emerald-300 rounded text-slate-900 font-medium"
+                  />
+                ) : (
+                  <span className="text-slate-900 font-medium">{selectedLoop.mitigation}</span>
+                )}
+              </div>
             </div>
           </div>
         </div>
