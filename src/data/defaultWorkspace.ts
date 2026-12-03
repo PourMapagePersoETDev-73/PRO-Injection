@@ -99,9 +99,9 @@ export const DEFAULT_APPS: LauncherAppItem[] = [
   {
     id: 'app-safety-stock',
     title: 'Stock de Sécurité Client',
-    subtitle: 'Cycle (s), 1×8 / 2×8 / 3×8, 5–7 j/sem & délai 12 000 pcs',
+    subtitle: 'Réservoir de stock, prod. normale + surprod. & planning ISO',
     description:
-      'Calcul des cadences heure / jour / semaine / mois selon le temps de cycle, le nombre d’empreintes, le régime (1×8, 2×8, 3×8) et durée exacte pour constituer un stock client.',
+      'Suivi visuel par réservoir qui se remplit, gestion semaine par semaine (ex. S20→S29/2025), production normale + surproduction dédiée et calcul de cadence presse 1×8 / 2×8 / 3×8.',
     category: 'Calcul',
     icon: 'calendar',
     accentColor: '#059669',
