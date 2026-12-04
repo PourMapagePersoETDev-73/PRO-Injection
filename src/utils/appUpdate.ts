@@ -1,7 +1,7 @@
 import { registerSW } from 'virtual:pwa-register';
 
 export const APP_VERSION =
-  typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'V1.2';
+  typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'V1.3';
 
 export const APP_BUILD_DATE =
   typeof __APP_BUILD_DATE__ !== 'undefined' ? __APP_BUILD_DATE__ : '02/12/2026';

@@ -1,5 +1,6 @@
 import {
   Activity,
+  BookOpen,
   Box,
   Calculator,
   Calendar,
@@ -45,6 +46,8 @@ export function AppIcon({ name, className = 'w-5 h-5' }: AppIconProps) {
       return <Compass className={className} strokeWidth={1.85} />;
     case 'trending-up':
       return <TrendingUp className={className} strokeWidth={1.85} />;
+    case 'book-open':
+      return <BookOpen className={className} strokeWidth={1.85} />;
     default:
       return <Layers className={className} strokeWidth={1.85} />;
   }

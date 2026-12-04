@@ -22,6 +22,7 @@ import { TubeBendingView } from './components/calculators/TubeBendingView';
 import { LzBendingSimView } from './components/calculators/LzBendingSimView';
 import { NozzleHeatingBenchView } from './components/calculators/NozzleHeatingBenchView';
 import { SafetyStockView } from './components/calculators/SafetyStockView';
+import { MethodologyView } from './components/MethodologyView';
 import { TopNav } from './components/TopNav';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import {
@@ -93,6 +94,7 @@ function parseUrlState(): {
     appParam === 'planner' ||
     appParam === 'operations' ||
     appParam === 'my-scope' ||
+    appParam === 'methodology' ||
     appParam === 'company' ||
     appParam === 'company-finance' ||
     appParam === 'industry-40'
@@ -129,11 +131,13 @@ export default function App() {
   const [isStandalone, setIsStandalone] = useState<boolean>(initialUrl.standalone);
   const [apps, setApps] = useState<LauncherAppItem[]>(() => {
     const stored = loadStored(STORAGE_KEYS.apps, DEFAULT_APPS);
-    // Ensure newly added built-in apps (e.g. operations) appear for returning users
-    const missingBuiltins = DEFAULT_APPS.filter(
-      (def) => def.isBuiltin && !stored.some((a) => a.id === def.id)
-    );
-    return missingBuiltins.length > 0 ? [...stored, ...missingBuiltins] : stored;
+    const storedById = new Map(stored.map((a) => [a.id, a]));
+    const syncedBuiltins = DEFAULT_APPS.map((def) => {
+      const existing = storedById.get(def.id);
+      return existing ? { ...def, pinned: existing.pinned } : def;
+    });
+    const customApps = stored.filter((a) => !a.isBuiltin);
+    return [...syncedBuiltins, ...customApps];
   });
   const [studies, setStudies] = useState<SavedProductStudy[]>(() =>
     loadStored(STORAGE_KEYS.studies, DEFAULT_STUDIES)
@@ -409,6 +413,10 @@ export default function App() {
       ? 'Modélisateur 3D Bloc Chaud'
       : activeRoute === 'operations'
       ? 'Ordonnancement, Jumeau & Flux'
+      : activeRoute === 'my-scope'
+      ? 'Mon Flux & Périmètre'
+      : activeRoute === 'methodology'
+      ? 'Méthodologie & Outils'
       : activeRoute === 'company'
       ? 'Groupe RUNIPSYS, Atelier & Énergie'
       : activeRoute === 'company-finance'
@@ -468,18 +476,12 @@ export default function App() {
             dilatationRecords={dilatationRecords}
             tasks={tasks}
             onLaunchApp={handleLaunchApp}
+            onOpenMethodology={() => navigateTo('methodology', null, false)}
             onOpenCompany={(tab) => {
               if (tab) setCompanyInitialTab(tab);
               navigateTo('company', null, false);
             }}
-            onOpenIndustry40={() => navigateTo('industry-40', null, false)}
-            onOpenThermoBar={() => navigateTo('thermobar', null, false)}
-            onOpenTorque={() => navigateTo('torque', null, false)}
-            onOpenBending={() => navigateTo('bending', null, false)}
-            onOpenLzBending={() => navigateTo('lz-bending', null, false)}
             onOpenNozzleBench={() => navigateTo('nozzle-heating-bench', null, false)}
-            onOpenSafetyStock={() => navigateTo('safety-stock', null, false)}
-            onOpenCompanyFinance={() => navigateTo('company-finance', null, false)}
             onOpenAddApp={() => {
               setEditingApp(null);
               setAddModalOpen(true);
@@ -622,6 +624,12 @@ export default function App() {
 
         {activeRoute === 'my-scope' && (
           <MyRolePerimeterView
+            onNavigate={(route) => navigateTo(route, null, false)}
+          />
+        )}
+
+        {activeRoute === 'methodology' && (
+          <MethodologyView
             onNavigate={(route) => navigateTo(route, null, false)}
           />
         )}

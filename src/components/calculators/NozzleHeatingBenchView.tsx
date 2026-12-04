@@ -31,6 +31,7 @@ import {
   type TipBridgeLevel,
   type ToleranceProfileId,
 } from '../../utils/nozzleHeatingSolver';
+import { NozzlePhenomenaSchematics } from './NozzlePhenomenaSchematics';
 
 interface NozzleHeatingBenchViewProps {
   onSendToDilatation?: (tempFinalC: number, lengthMm: number, label: string) => void;
@@ -516,6 +517,7 @@ export function NozzleHeatingBenchView({
 
       {/* TAB 1: VIRTUAL TEST BENCH */}
       {activeTab === 'bench' && (
+        <div className="space-y-6">
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           {/* Left Parameter Console */}
           <aside className="xl:col-span-4 bg-white border border-slate-300 rounded-2xl p-5 space-y-5 shadow-xs">
@@ -1959,6 +1961,26 @@ export function NozzleHeatingBenchView({
             </section>
           </div>
         </div>
+
+        <NozzlePhenomenaSchematics
+          setpointC={setpointC}
+          moldTempC={moldTempC}
+          supplier={supplier}
+          tipFamily={tipFamily}
+          tipBridgeLevel={tipBridgeLevel}
+          gripacimGrease={gripacimGrease}
+          selectedResin={selectedResin}
+          flowRateGPerSec={flowRateGPerSec}
+          mainSimResult={simResult}
+          onApplyReservoirConfig={(cfg) => {
+            setBodyLengthMm(cfg.bodyLengthMm);
+            setBands(cfg.bands);
+            setTipOffsetMm(2);
+            setGapsBetweenMm(cfg.gapsBetweenMm);
+            setHeatingMode('multizone');
+          }}
+        />
+        </div>
       )}
 
       {/* TAB 2: ABAQUE MAX SPACING */}
@@ -2505,6 +2527,26 @@ export function NozzleHeatingBenchView({
       {/* TAB 5: ANALYSE PROTOCOLE, THC & PLASTIQUE EN ÉCOULEMENT */}
       {activeTab === 'analysis' && (
         <div className="space-y-6">
+          <NozzlePhenomenaSchematics
+            setpointC={setpointC}
+            moldTempC={moldTempC}
+            supplier={supplier}
+            tipFamily={tipFamily}
+            tipBridgeLevel={tipBridgeLevel}
+            gripacimGrease={gripacimGrease}
+            selectedResin={selectedResin}
+            flowRateGPerSec={flowRateGPerSec}
+            mainSimResult={simResult}
+            onApplyReservoirConfig={(cfg) => {
+              setBodyLengthMm(cfg.bodyLengthMm);
+              setBands(cfg.bands);
+              setTipOffsetMm(2);
+              setGapsBetweenMm(cfg.gapsBetweenMm);
+              setHeatingMode('multizone');
+              setActiveTab('bench');
+            }}
+          />
+
           <section className="bg-white border border-slate-300 rounded-2xl p-6 space-y-5 shadow-xs">
             <div className="pb-4 border-b border-slate-200 space-y-1">
               <h2 className="text-lg font-extrabold text-slate-950">

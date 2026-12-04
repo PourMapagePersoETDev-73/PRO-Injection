@@ -18,7 +18,7 @@ export default defineConfig(() => {
   return {
     base,
     define: {
-      __APP_VERSION__: JSON.stringify('V1.2'),
+      __APP_VERSION__: JSON.stringify('V1.3'),
       __APP_BUILD_DATE__: JSON.stringify(buildDateFr),
     },
     plugins: [
@@ -38,7 +38,7 @@ export default defineConfig(() => {
           name: 'RUNIPSYS Apps',
           short_name: 'RUNIPSYS',
           description:
-            "Suite d'ingénierie plasturgie RUNIPSYS V1.2 : Interactive Product, Simulateur Injection, Jumeau Entreprise, Mon Rôle & Flux, Dilatation Thermique et Modélisateur 3D.",
+            "Suite d'ingénierie plasturgie RUNIPSYS V1.3 : Conception & 3D, Calculs RDM, Méthodologie & Flux (Kraljic, ANOVA, APS, BPM) et Usine 4.0.",
           theme_color: '#0f172a',
           background_color: '#f5f6f8',
           display: 'standalone',

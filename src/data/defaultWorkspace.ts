@@ -172,6 +172,21 @@ export const DEFAULT_APPS: LauncherAppItem[] = [
     createdAt: '2026-01-10T09:13:00.000Z',
   },
   {
+    id: 'app-methodology',
+    title: 'Méthodologie & Outils',
+    subtitle: 'Flux méthode interactif + Kraljic, ANOVA, APS, BPM, AMDEC',
+    description:
+      'Assistant interactif par situation terrain (contrôle pièce/processus, FNC, achats, Lean) avec flux d’étapes dépliable et fiches visuelles à graphes dynamiques.',
+    category: 'Ingénierie',
+    icon: 'book-open',
+    accentColor: '#0F766E',
+    isBuiltin: true,
+    builtinRoute: 'methodology',
+    pinned: true,
+    kind: 'builtin',
+    createdAt: '2026-01-10T09:13:15.000Z',
+  },
+  {
     id: 'app-company-finance',
     title: 'Gestion d’Entreprise & Rentabilité',
     subtitle: 'Masse salariale, bâtiment, exploitation & point mort',
