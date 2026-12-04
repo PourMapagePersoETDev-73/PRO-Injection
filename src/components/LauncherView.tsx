@@ -27,6 +27,7 @@ import { assetUrl } from '../utils/assetUrl';
 import { AppIcon } from './AppIcon';
 import type { CompanyTabId } from './CompanyAndEnergyView';
 import { GammeDetailModal } from './GammeDetailModal';
+import { ModuleCardPreview, getSearchKeywordsForApp } from './ModuleCardPreview';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface LauncherViewProps {
@@ -90,12 +91,7 @@ export function LauncherView({
           return false;
         }
         if (!q) return true;
-        return (
-          app.title.toLowerCase().includes(q) ||
-          app.subtitle.toLowerCase().includes(q) ||
-          app.description.toLowerCase().includes(q) ||
-          app.category.toLowerCase().includes(q)
-        );
+        return getSearchKeywordsForApp(app).includes(q);
       })
       .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
   }, [apps, search, poleFilter]);
@@ -124,7 +120,8 @@ export function LauncherView({
     >
       <div>
         <div className="h-1 w-full" style={{ backgroundColor: app.accentColor }} />
-        <div className="p-4 sm:p-5 space-y-3">
+        <ModuleCardPreview app={app} />
+        <div className="p-4 space-y-2.5">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div
@@ -292,7 +289,7 @@ export function LauncherView({
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-5 border-t border-slate-700/80">
             <div>
-              <p className="text-xs font-medium text-slate-300">Applications</p>
+              <p className="text-xs font-medium text-slate-300">Modules</p>
               <p className="text-2xl font-extrabold text-white font-mono tabular-nums mt-0.5">
                 {apps.length}
               </p>
@@ -386,47 +383,37 @@ export function LauncherView({
         </div>
       </section>
 
-      {/* Organized App Catalog by Domain Poles */}
-      <section ref={catalogRef} className="space-y-5 scroll-mt-20">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-center gap-1 p-1.5 bg-slate-300/75 border border-slate-300 rounded-xl overflow-x-auto">
-            {(
-              [
-                { id: 'all', label: 'Tous les pôles' },
-                ...APP_POLE_GROUPS.map((p) => ({ id: p.id, label: p.shortNavLabel })),
-                { id: 'custom', label: 'Mes ajouts' },
-              ] as { id: PoleFilter; label: string }[]
-            ).map((tab) => {
-              const active = poleFilter === tab.id;
-              return (
+      {/* Organized Module Catalog by Domain Poles */}
+      <section ref={catalogRef} className="space-y-4 scroll-mt-20">
+        {/* Prominent Search Bar + Quick Actions */}
+        <div className="bg-white border border-slate-300 rounded-2xl p-3.5 sm:p-4 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="relative flex-1">
+            <Search className="w-4.5 h-4.5 text-sky-700 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Rechercher un module (ex. buse, frettage, ANOVA, Kraljic, couple M36, stock, 3D...)"
+              aria-label="Rechercher un module"
+              className="w-full h-11 pl-10 pr-28 text-sm font-medium text-slate-900 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-600/30 focus:border-sky-700"
+            />
+            <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2">
+              <span className="text-[11px] font-mono font-bold text-slate-500 tabular-nums hidden sm:inline">
+                {filteredApps.length} / {apps.length} modules
+              </span>
+              {search && (
                 <button
-                  key={tab.id}
                   type="button"
-                  onClick={() => setPoleFilter(tab.id)}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    active
-                      ? 'bg-[#0B192C] text-white shadow-xs'
-                      : 'text-slate-800 hover:bg-white/70'
-                  }`}
+                  onClick={() => setSearch('')}
+                  className="px-2 py-1 text-[11px] font-bold text-slate-700 hover:text-slate-950 bg-slate-200/80 hover:bg-slate-300 rounded-md cursor-pointer"
                 >
-                  {tab.label}
+                  Effacer
                 </button>
-              );
-            })}
+              )}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="relative flex-1 sm:w-64">
-              <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Rechercher un module..."
-                className="w-full pl-9 pr-3 py-2 text-xs font-medium text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-600/30 focus:border-sky-700"
-              />
-            </div>
-
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <PWAInstallButton />
 
             <button
@@ -442,7 +429,7 @@ export function LauncherView({
             <button
               type="button"
               onClick={onExportWorkspace}
-              title="Exporter mes apps et études (JSON)"
+              title="Exporter mes modules et études (JSON)"
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-800 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
@@ -474,11 +461,38 @@ export function LauncherView({
           </div>
         </div>
 
+        {/* Pole Filter Tabs */}
+        <div className="flex items-center gap-1 p-1.5 bg-slate-300/75 border border-slate-300 rounded-xl overflow-x-auto">
+          {(
+            [
+              { id: 'all', label: `Tous les pôles (${apps.length})` },
+              ...APP_POLE_GROUPS.map((p) => ({ id: p.id, label: p.shortNavLabel })),
+              { id: 'custom', label: 'Mes ajouts' },
+            ] as { id: PoleFilter; label: string }[]
+          ).map((tab) => {
+            const active = poleFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setPoleFilter(tab.id)}
+                className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  active
+                    ? 'bg-[#0B192C] text-white shadow-xs'
+                    : 'text-slate-800 hover:bg-white/70'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
         {/* Grouped Domain Sections */}
         {filteredApps.length === 0 ? (
           <div className="bg-white border border-slate-300 rounded-xl p-12 text-center space-y-3">
             <p className="text-sm font-semibold text-slate-800">
-              Aucune application ne correspond à cette recherche.
+              Aucun module ne correspond à cette recherche.
             </p>
             <button
               type="button"
@@ -578,7 +592,7 @@ export function LauncherView({
                     </div>
                     <div className="space-y-0.5 max-w-[240px]">
                       <p className="text-xs font-extrabold text-slate-950">
-                        Ajouter une nouvelle app
+                        Ajouter un nouveau module
                       </p>
                       <p className="text-[11px] font-medium text-slate-600">
                         Calculateur paramétrique ou outil web

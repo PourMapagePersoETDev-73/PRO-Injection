@@ -180,7 +180,7 @@ export function AddAppModal({ isOpen, editingApp, onClose, onSave }: AddAppModal
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
-      setErrorMsg('Veuillez saisir un nom pour votre application.');
+      setErrorMsg('Veuillez saisir un nom pour votre module.');
       return;
     }
     if (kind === 'link') {
@@ -252,7 +252,7 @@ export function AddAppModal({ isOpen, editingApp, onClose, onSave }: AddAppModal
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
           <div>
             <h2 id="add-app-modal-title" className="text-lg font-bold text-slate-900">
-              {editingApp ? 'Modifier l’application' : 'Ajouter une application au lanceur'}
+              {editingApp ? 'Modifier le module' : 'Ajouter un module au lanceur'}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               Créez un calculateur métier paramétrique ou intégrez un outil web existant.
@@ -303,7 +303,7 @@ export function AddAppModal({ isOpen, editingApp, onClose, onSave }: AddAppModal
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Nom de l’application *
+                Nom du module *
               </label>
               <input
                 type="text"

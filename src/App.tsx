@@ -432,7 +432,9 @@ export default function App() {
       {!isStandalone ? (
         <TopNav
           activeRoute={activeRoute}
+          apps={apps}
           onNavigate={(route) => navigateTo(route, null, false)}
+          onLaunchApp={handleLaunchApp}
           onOpenAddApp={() => {
             setEditingApp(null);
             setAddModalOpen(true);
