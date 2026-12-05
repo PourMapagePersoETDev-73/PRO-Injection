@@ -1,17 +1,64 @@
 import {
   BENCH_NOZZLE_STANDARDS,
+  HISTORICAL_PARC_DEMAND,
+  PROTOCOL_CBMOX_DRILLINGS,
   RESIN_FLOW_PROFILES,
   ZOPPAS_B37_BANDS,
   type BandConfigInput,
   type HeaterBandSpec,
+  type ParcHorizonSummary,
   type ResinFlowSpec,
 } from '../data/nozzleHeatingBenchData';
 
-export type RulePolicyMode = 'legacy_std' | 'technical_max' | 'direction_final';
+export type RulePolicyMode = 'legacy_std' | 'strict_40_60_80' | 'technical_max' | 'direction_final';
 export type ToleranceProfileId = 'strict_15' | 'runipsys_20' | 'standard_25';
 export type SupplierType = 'zoppas' | 'acim';
 
 export type TipBridgeLevel = 'insulated' | 'nominal' | 'strong';
+
+export interface MonozoneSpiralConfig {
+  frontTurns: number;
+  frontPitchMm: number;
+  bodyPitchMm: number;
+  midBoostTurns: number;
+  midBoostPitchMm: number;
+  midBoostCenterPct: number;
+  rearTurns: number;
+  rearPitchMm: number;
+}
+
+export const DEFAULT_MONOZONES_CONFIG: MonozoneSpiralConfig = {
+  frontTurns: 4,
+  frontPitchMm: 5,
+  bodyPitchMm: 70,
+  midBoostTurns: 0,
+  midBoostPitchMm: 12,
+  midBoostCenterPct: 52,
+  rearTurns: 2,
+  rearPitchMm: 7,
+};
+
+export interface MonozoneTurnSegment {
+  x0: number;
+  xMid: number;
+  x1: number;
+  pitchMm: number;
+  turnLengthMm: number;
+  zone: 'front' | 'body' | 'mid_boost' | 'rear';
+}
+
+export interface MonozoneSpiralGeometry {
+  turns: MonozoneTurnSegment[];
+  totalTurns: number;
+  activeHelixLengthMm: number;
+  leadMarginMm: number;
+  totalSpiralLengthMm: number;
+  totalSpiralLengthM: number;
+  estimatedPowerW: number;
+  wPerKg: number;
+  midBoostStartMm: number | null;
+  midBoostEndMm: number | null;
+}
 
 export interface BenchSimInput {
   bodyLengthMm: number;
@@ -26,6 +73,8 @@ export interface BenchSimInput {
   tipOffsetMm: number;
   gapsBetweenMm: number[];
   gapToDiMm: number;
+  /** Optionnel : géométrie variable de la spirale monozone 817019 */
+  monoConfig?: MonozoneSpiralConfig;
   /** Pont thermique Embout <-> Moule (contact face avant + bague thermique) */
   tipBridgeLevel?: TipBridgeLevel;
   /** Plastique en écoulement dans le canal Ø21 mm (advection vs banc sec à vide) */
@@ -77,6 +126,22 @@ export interface GapDiagnostic {
 
 export interface BenchSimResult {
   bodyLengthMm: number;
+  /** Masse acier du corps Ø37 / Ø21 mm (kg, ρ = 7850 kg/m³) */
+  steelMassKg: number;
+  /** Puissance installée totale (W) */
+  installedPowerW: number;
+  /** Puissance moyenne consommée en maintien (W) */
+  avgSteadyPowerW: number;
+  /** Facteur de puissance spécifique installée (W/kg d'acier) */
+  installedWPerKg: number;
+  /** Facteur de puissance spécifique en maintien (W/kg d'acier) */
+  steadyWPerKg: number;
+  /** Couverture chauffante effective (%) */
+  bandCoveragePct: number;
+  /** Énergie thermique théorique de montée à consigne (Wh) */
+  energyTo250Wh: number;
+  /** Géométrie et longueur développée de la spirale monozone */
+  monoSpiral: MonozoneSpiralGeometry;
   totalBandsLengthMm: number;
   uncoveredLengthMm: number;
   computedGapToDiMm: number;
@@ -185,6 +250,16 @@ export function getPolicyLimits(
       minHeadGap: 7,
     };
   }
+  if (rulePolicy === 'strict_40_60_80') {
+    // Photos_f2d19c20.pdf bas : 40–60 / 60–80 / 60–80
+    return {
+      headToNextMax: 60,
+      betweenMax: 80,
+      toDiMax: 80,
+      singleBandToDiMax: 60,
+      minHeadGap: 40,
+    };
+  }
   if (rulePolicy === 'technical_max') {
     return {
       headToNextMax: 124,
@@ -194,7 +269,7 @@ export function getPolicyLimits(
       minHeadGap: 70,
     };
   }
-  // direction_final (26/11/2020, p.25 & p.36)
+  // direction_final (26/11/2020, p.25 & p.36 & Photos haut)
   const isLong = bodyLengthMm > 1000;
   return {
     headToNextMax: isLong ? 120 : 80,
@@ -202,6 +277,144 @@ export function getPolicyLimits(
     toDiMax: isLong ? 120 : lastBandHeightMm <= 50 ? 80 : 100,
     singleBandToDiMax: 80,
     minHeadGap: 60,
+  };
+}
+
+/** Masse linéique d'un corps de buse acier Ø37 ext / Ø21 int (ρ = 7850 kg/m³) : 0,0057215 kg/mm */
+export const NOZZLE_STEEL_KG_PER_MM =
+  ((Math.PI / 4) * (37 * 37 - 21 * 21) * 7850) / 1_000_000_000;
+
+export function computeNozzleSteelMassKg(bodyLengthMm: number): number {
+  return Math.round(Math.max(46, bodyLengthMm) * NOZZLE_STEEL_KG_PER_MM * 1000) / 1000;
+}
+
+/** Construit la géométrie hélicoïdale exacte de la spirale monozone (gorge Ø36 mm) + longueur développée totale */
+export function buildMonozoneSpiralGeometry(
+  bodyLengthMm: number,
+  config?: Partial<MonozoneSpiralConfig>
+): MonozoneSpiralGeometry {
+  const L = Math.max(46, bodyLengthMm);
+  const cfg: MonozoneSpiralConfig = { ...DEFAULT_MONOZONES_CONFIG, ...config };
+  const grooveDiaMm = 36.0; // diamètre moyen gorge usinée sur Ø37 mm
+  const piD = Math.PI * grooveDiaMm;
+  const turns: MonozoneTurnSegment[] = [];
+
+  const pushTurn = (x0: number, x1: number, zone: MonozoneTurnSegment['zone']) => {
+    const pitchMm = Math.max(3, x1 - x0);
+    const turnLengthMm = Math.sqrt(piD * piD + pitchMm * pitchMm);
+    turns.push({
+      x0,
+      xMid: x0 + pitchMm * 0.5,
+      x1,
+      pitchMm,
+      turnLengthMm,
+      zone,
+    });
+  };
+
+  // 1. Spires avant côté embout (ex: 4 × pas 5 mm)
+  let cursor = 4;
+  const maxFrontEnd = Math.max(12, L - 22);
+  for (let i = 0; i < Math.max(0, Math.round(cfg.frontTurns)); i++) {
+    const p = Math.max(4, cfg.frontPitchMm);
+    if (cursor + p > maxFrontEnd) break;
+    pushTurn(cursor, cursor + p, 'front');
+    cursor += p;
+  }
+
+  // 2. Spires arrière côté DI (réservation)
+  const rearCount = Math.max(0, Math.round(cfg.rearTurns));
+  const rearPitch = Math.max(5, cfg.rearPitchMm);
+  const rearSpan = rearCount * rearPitch;
+  const rearAnchor = Math.max(cursor + 8, L - 4 - rearSpan);
+
+  // 3. Zone centrale avec éventuel paquet de spires serrées au milieu
+  const bodyPitch = Math.max(12, Math.min(110, cfg.bodyPitchMm));
+  const midCount = Math.max(0, Math.round(cfg.midBoostTurns));
+  const midPitch = Math.max(5, Math.min(40, cfg.midBoostPitchMm));
+  const midSpan = midCount * midPitch;
+
+  let midBoostStartMm: number | null = null;
+  let midBoostEndMm: number | null = null;
+
+  if (midCount > 0 && rearAnchor - cursor > midSpan + 12) {
+    const rawCenter = L * (Math.max(20, Math.min(80, cfg.midBoostCenterPct)) / 100);
+    const midStart = Math.max(
+      cursor + 6,
+      Math.min(rearAnchor - 6 - midSpan, rawCenter - midSpan / 2)
+    );
+    const midEnd = midStart + midSpan;
+    midBoostStartMm = Math.round(midStart * 10) / 10;
+    midBoostEndMm = Math.round(midEnd * 10) / 10;
+
+    // Corps gauche -> paquet milieu
+    let c = cursor;
+    while (c < midStart - 2) {
+      const remaining = midStart - c;
+      const step = remaining <= bodyPitch * 1.15 ? remaining : Math.min(bodyPitch, remaining * 0.55);
+      pushTurn(c, c + step, 'body');
+      c += step;
+    }
+
+    // Paquet de spires serrées au milieu
+    let mc = midStart;
+    for (let i = 0; i < midCount; i++) {
+      pushTurn(mc, mc + midPitch, 'mid_boost');
+      mc += midPitch;
+    }
+
+    // Corps droit -> spires arrière
+    c = mc;
+    while (c < rearAnchor - 2) {
+      const remaining = rearAnchor - c;
+      const step = remaining <= bodyPitch * 1.15 ? remaining : Math.min(bodyPitch, remaining * 0.55);
+      pushTurn(c, c + step, 'body');
+      c += step;
+    }
+    cursor = rearAnchor;
+  } else {
+    // Corps uniforme entre tête et arrière
+    while (cursor < rearAnchor - 2) {
+      const remaining = rearAnchor - cursor;
+      const step =
+        remaining <= bodyPitch * 1.15
+          ? remaining
+          : cursor < 30 && bodyPitch >= 50
+          ? Math.min(28, remaining * 0.35)
+          : Math.min(bodyPitch, remaining);
+      pushTurn(cursor, cursor + step, 'body');
+      cursor += step;
+    }
+  }
+
+  // 4. Spires arrière près DI
+  let rc = rearAnchor;
+  for (let i = 0; i < rearCount && rc + rearPitch <= L - 1; i++) {
+    pushTurn(rc, rc + rearPitch, 'rear');
+    rc += rearPitch;
+  }
+
+  const activeHelixLengthMm = turns.reduce((acc, t) => acc + t.turnLengthMm, 0);
+  const leadMarginMm = 32; // retours entrée/sortie fil vers connecteur DI
+  const totalSpiralLengthMm = Math.round(activeHelixLengthMm + leadMarginMm);
+  const totalSpiralLengthM = Math.round((totalSpiralLengthMm / 1000) * 100) / 100;
+
+  // Puissance linéaire calibrée (~0.50 W/mm de spire active -> reproduit 15/19/37/52 min sur 817019)
+  const estimatedPowerW = Math.round(Math.max(380, activeHelixLengthMm * 0.52));
+  const steelMassKg = computeNozzleSteelMassKg(L);
+  const wPerKg = Math.round(estimatedPowerW / Math.max(0.2, steelMassKg));
+
+  return {
+    turns,
+    totalTurns: turns.length,
+    activeHelixLengthMm: Math.round(activeHelixLengthMm),
+    leadMarginMm,
+    totalSpiralLengthMm,
+    totalSpiralLengthM,
+    estimatedPowerW,
+    wPerKg,
+    midBoostStartMm,
+    midBoostEndMm,
   };
 }
 
@@ -213,6 +426,7 @@ function solve1DThermalField(
   segments: { start: number; end: number; thcX: number; powerW: number; heightMm: number }[],
   options: {
     isMono: boolean;
+    monoGeo: MonozoneSpiralGeometry;
     supplier: SupplierType;
     tipFamily: 'EASYTIP' | 'TECHTIP';
     tipBridgeLevel: TipBridgeLevel;
@@ -258,21 +472,29 @@ function solve1DThermalField(
     ? Math.min(0.45, Math.pow(Math.max(0, options.flowRateGPerSec) / 14, 1.3) * 0.14 * options.resin.shearHeatFactor)
     : 0;
 
-  // Monozone mode: real helical spiral groove from 817019_BANC_CBMOx:
-  // - 4 turns pitch 5mm near tip (0..22mm)
-  // - coarse pitch 70mm along middle body (22..L-16mm)
-  // - 2 turns pitch 7mm near DI (L-16..L)
+  // Monozone mode: real helical spiral groove built dynamically from MonozoneSpiralGeometry
   // Regulated by single THC at X1 = 40 mm
   if (options.isMono) {
     const spiralWeights = xGrid.map((x) => {
-      if (x <= 24) return 2.85; // 4 spires pas 5mm -> concentration thermique nez
-      if (x >= L - 18) return 2.15; // 2 spires pas 7mm -> raccord DI
-      // Helical pitch 70mm central groove + mild sinusoidal turn ripple
-      const ripple = 0.88 + 0.24 * Math.cos((2 * Math.PI * (x - 24)) / 70);
-      return 0.48 * ripple;
+      let density = 0.16;
+      for (const turn of options.monoGeo.turns) {
+        const turnCenter = turn.xMid;
+        const sigma = turn.zone === 'front' ? 12 : turn.zone === 'mid_boost' ? 22 : turn.zone === 'rear' ? 14 : 22;
+        const zoneWeight =
+          turn.zone === 'front'
+            ? 0.72
+            : turn.zone === 'mid_boost'
+            ? 0.21
+            : turn.zone === 'rear'
+            ? 0.55
+            : 0.36;
+        const turnContrib = (turn.turnLengthMm / 115) * Math.exp(-Math.pow((x - turnCenter) / sigma, 2));
+        density += turnContrib * zoneWeight;
+      }
+      return Math.max(0.26, density);
     });
     const normSpiral = spiralWeights.reduce((acc, v) => acc + v * dx, 0) || 1;
-    const totalSpiralPowerW = Math.max(550, L * 2.8);
+    const totalSpiralPowerW = Math.max(550, options.monoGeo.estimatedPowerW);
     let spiralDuty = 0.46;
     const Tmono = new Array<number>(n).fill(setpointC);
     const thcMonoX = Math.min(L - 4, 40); // Protocole1 & 817019_BANC_CBMOx: X1 = 40mm
@@ -512,8 +734,12 @@ export function simulateNozzleThermalBench(input: BenchSimInput): BenchSimResult
   const resin =
     RESIN_FLOW_PROFILES.find((r) => r.id === input.resinId) ?? RESIN_FLOW_PROFILES[0];
 
+  const monoGeo = buildMonozoneSpiralGeometry(L, input.monoConfig);
+  const steelMassKg = computeNozzleSteelMassKg(L);
+
   const baseFieldOpts = {
     isMono: input.heatingMode === 'monozone',
+    monoGeo,
     supplier: input.supplier,
     tipFamily: input.tipFamily,
     tipBridgeLevel,
@@ -643,7 +869,11 @@ export function simulateNozzleThermalBench(input: BenchSimInput): BenchSimResult
     } else if (gapLen > policyMax) {
       status = 'warning';
       reason = `Dépasse la règle ${
-        input.rulePolicy === 'direction_final' ? 'Direction (80/100)' : 'Standard'
+        input.rulePolicy === 'direction_final'
+          ? 'Direction (80/100)'
+          : input.rulePolicy === 'strict_40_60_80'
+          ? 'Stricte (40-60/60-80)'
+          : 'Standard'
       } (${policyMax} mm)`;
     } else if (gapLen > visualLimit) {
       status = 'warning';
@@ -714,18 +944,38 @@ export function simulateNozzleThermalBench(input: BenchSimInput): BenchSimResult
   const tDiBridgeC =
     diBridgePts.length > 0 ? Math.min(...diBridgePts.map((p) => p.tempC)) : tMinChannelC;
 
-  // Heat-up time estimate (p.8: 15 min standard multizone vs up to 37-52 min monozone on long nozzles)
+  // Heat-up time estimate grounded in W/kg steel thermal inertia:
+  // Multizone (~450-600 W/kg) reaches 250°C in ~14-16 min; Monozone 817019 drops to ~225-260 W/kg on Z520/Z832 (37-52 min).
   const stdRef = BENCH_NOZZLE_STANDARDS.reduce((best, cur) =>
     Math.abs(cur.bodyLengthColdMm - L) < Math.abs(best.bodyLengthColdMm - L) ? cur : best
   );
+  const installedPowerW =
+    input.heatingMode === 'monozone'
+      ? monoGeo.estimatedPowerW
+      : clampedSegments.reduce((acc, s) => acc + s.powerW, 0);
+  const avgSteadyPowerW =
+    input.heatingMode === 'monozone'
+      ? Math.round(monoGeo.estimatedPowerW * (activeField.duties[0] ?? 0.45))
+      : Math.round(
+          clampedSegments.reduce((acc, s, idx) => acc + s.powerW * (activeField.duties[idx] ?? 0.48), 0)
+        );
+  const installedWPerKg = Math.round(installedPowerW / Math.max(0.2, steelMassKg));
+  const steadyWPerKg = Math.round(avgSteadyPowerW / Math.max(0.2, steelMassKg));
+  const energyTo250Wh =
+    Math.round(
+      ((steelMassKg * 470 * Math.max(20, input.setpointC - input.moldTempC)) / 3600) * 1.28 * 10
+    ) / 10;
+
+  const monoWPerKg = Math.max(140, monoGeo.wPerKg);
   const monoHeatUpTimeMin = Math.round(
-    14 + Math.max(0, (L - 105) * 0.056)
+    Math.max(13, Math.min(58, 12.2 + (10500 / monoWPerKg - 16) * (L > 220 ? 1.05 : 0.35)))
   );
   const maxGap = gapDiagnostics.length > 0 ? Math.max(...gapDiagnostics.map((g) => g.lengthMm)) : 0;
+  const multiHeatUpFromWkg = Math.max(13.5, Math.min(22, 13.0 + 950 / Math.max(250, installedWPerKg)));
   const heatUpTimeMin =
     input.heatingMode === 'monozone'
       ? monoHeatUpTimeMin
-      : Math.round((14 + (L > 400 ? 1.5 : 0.5) + Math.max(0, (maxGap - 90) * 0.06)) * 10) / 10;
+      : Math.round((multiHeatUpFromWkg + Math.max(0, (maxGap - 90) * 0.05)) * 10) / 10;
 
   // Alerts
   const alerts: string[] = [];
@@ -808,11 +1058,23 @@ export function simulateNozzleThermalBench(input: BenchSimInput): BenchSimResult
         )}–${tMaxChannelC.toFixed(1)} °C).`;
 
   const totalBandsLengthMm = placements.reduce((acc, p) => acc + p.spec.heightMm, 0);
+  const bandCoveragePct =
+    input.heatingMode === 'monozone'
+      ? Math.min(100, Math.round((monoGeo.totalSpiralLengthMm / Math.max(400, L * 5.2)) * 100))
+      : Math.min(100, Math.round((totalBandsLengthMm / Math.max(1, L)) * 100));
   const totalHardwareCostEur =
     Math.round(placements.reduce((acc, p) => acc + p.costEur, 0) * 100) / 100;
 
   return {
     bodyLengthMm: L,
+    steelMassKg,
+    installedPowerW,
+    avgSteadyPowerW,
+    installedWPerKg,
+    steadyWPerKg,
+    bandCoveragePct,
+    energyTo250Wh,
+    monoSpiral: monoGeo,
     totalBandsLengthMm,
     uncoveredLengthMm: Math.max(0, Math.round((L - totalBandsLengthMm) * 10) / 10),
     computedGapToDiMm,
@@ -1005,6 +1267,56 @@ export function optimizeNozzleBandLayout(
       };
     }
 
+    if (policy === 'strict_40_60_80') {
+      // Photos_f2d19c20.pdf bas : 1 collier 40-60, tête->suivant 40-60, entre 60-80, vers DI 60-80
+      if (L <= 112) {
+        return {
+          bands: [{ heightMm: 50, thcPosPct: 20 }],
+          gapsBetween: [],
+          gapToDi: Math.max(2, Math.round((L - tipOffsetMm - 50) * 10) / 10),
+        };
+      }
+      if (L <= 565) {
+        const candidates = [50, 90, 130, 170, 210, 250, 290, 330, 380];
+        const needed = Math.max(50, L - tipOffsetMm - 50 - 135);
+        const cc2 = candidates.find((h) => h >= needed) ?? 380;
+        const rem = Math.max(10, L - tipOffsetMm - 50 - cc2);
+        const g1 = Math.min(60, Math.round(rem * 0.48 * 10) / 10);
+        return {
+          bands: [
+            { heightMm: 50, thcPosPct: 20 },
+            { heightMm: cc2, thcPosPct: 50 },
+          ],
+          gapsBetween: [g1],
+          gapToDi: Math.round((rem - g1) * 10) / 10,
+        };
+      }
+      const candidates = [170, 210, 250, 290, 330, 380];
+      const remNeeded = Math.max(300, L - tipOffsetMm - 50 - 210);
+      let bestPair: [number, number] = [330, 330];
+      let bestSum = Infinity;
+      for (const a of candidates) {
+        for (const b of candidates) {
+          if (a + b >= remNeeded && a + b < bestSum) {
+            bestSum = a + b;
+            bestPair = [a, b];
+          }
+        }
+      }
+      const rem = Math.max(15, L - tipOffsetMm - 50 - bestPair[0] - bestPair[1]);
+      const g1 = Math.min(60, Math.round(rem * 0.3 * 10) / 10);
+      const g2 = Math.min(80, Math.round((rem - g1) * 0.5 * 10) / 10);
+      return {
+        bands: [
+          { heightMm: 50, thcPosPct: 20 },
+          { heightMm: bestPair[0], thcPosPct: 50 },
+          { heightMm: bestPair[1], thcPosPct: 50 },
+        ],
+        gapsBetween: [g1, g2],
+        gapToDi: Math.round((rem - g1 - g2) * 10) / 10,
+      };
+    }
+
     if (policy === 'technical_max') {
       // Aggressive spacing up to 124 / 100 / 120mm (Page 22)
       if (L <= 140) {
@@ -1161,3 +1473,459 @@ export function optimizeNozzleBandLayout(
     simResult,
   };
 }
+
+/** Approximation précise de Φ(z) (CDF normale standard) */
+function normalCdf(z: number): number {
+  const t = 1 / (1 + 0.2316419 * Math.abs(z));
+  const d = 0.3989422804014327 * Math.exp((-z * z) / 2);
+  const p =
+    d *
+    t *
+    (0.31938153 +
+      t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+  return z >= 0 ? 1 - p : p;
+}
+
+export interface NozzleCpkMetrics {
+  meanTempC: number;
+  sigmaSpatialC: number;
+  sigmaRepeatC: number;
+  sigmaMountC: number;
+  sigmaTotalC: number;
+  lslC: number;
+  uslC: number;
+  cp: number;
+  cpk: number;
+  cpkDryBench: number;
+  cpkFlowing: number;
+  /** Cpk sur pic interne PIC vs limite 275 °C (ou consigne + 25 °C) */
+  cpkPic: number;
+  estimatedPicC: number;
+  /** Cpk temps de montée à 250 °C vs cible 15,5 min */
+  cpkHeatup: number;
+  outOfSpecPct: number;
+  ppmOutOfSpec: number;
+  capabilityStatus: 'Capable (≥1,33)' | 'Acceptable (1,0–1,33)' | 'Non capable (<1,0)';
+  bellCurve: { tempC: number; density: number }[];
+}
+
+export function computeNozzleCpkMetrics(
+  sim: BenchSimResult,
+  setpointC: number,
+  toleranceDeltaC: number,
+  supplier: SupplierType,
+  options?: { excessTape3M?: boolean; bagueThermalBridge?: boolean; protectiveTube?: boolean }
+): NozzleCpkMetrics {
+  const pts = sim.profile.filter((p) => p.xMm >= 6 && p.xMm <= sim.bodyLengthMm);
+  const temps = pts.length > 0 ? pts.map((p) => p.tempC) : [setpointC];
+  const n = temps.length;
+  const meanTempC = temps.reduce((a, b) => a + b, 0) / n;
+  const varSpatial = temps.reduce((acc, t) => acc + Math.pow(t - meanTempC, 2), 0) / Math.max(1, n - 1);
+  const sigmaSpatialC = Math.sqrt(varSpatial);
+
+  // Calibrated from real Acte 2 repeatability series (54-57: 4.03°C, 59-62: 4.32°C, 1-5 Mono: 3.21°C)
+  const sigmaRepeatC = supplier === 'acim' ? 4.2 : 3.9;
+  const sigmaMountC =
+    1.1 +
+    (options?.bagueThermalBridge ? 0.6 : 0) +
+    (options?.excessTape3M ? 0.9 : 0) +
+    (options?.protectiveTube ? 0.25 : 0);
+
+  const sigmaTotalC = Math.max(1.5, Math.sqrt(varSpatial + sigmaRepeatC * sigmaRepeatC + sigmaMountC * sigmaMountC));
+
+  const lslC = setpointC - toleranceDeltaC;
+  const uslC = setpointC + toleranceDeltaC;
+  const cp = (uslC - lslC) / (6 * sigmaTotalC);
+  const cpk = Math.min((uslC - meanTempC) / (3 * sigmaTotalC), (meanTempC - lslC) / (3 * sigmaTotalC));
+
+  // Compare Dry Bench vs Flowing Cpk directly
+  const dryTemps = pts.length > 0 ? pts.map((p) => p.dryBenchTempC) : [setpointC];
+  const dryMean = dryTemps.reduce((a, b) => a + b, 0) / dryTemps.length;
+  const dryVar = dryTemps.reduce((a, t) => a + Math.pow(t - dryMean, 2), 0) / Math.max(1, dryTemps.length - 1);
+  const drySigma = Math.sqrt(dryVar + sigmaRepeatC * sigmaRepeatC + sigmaMountC * sigmaMountC);
+  const cpkDryBench = Math.min((uslC - dryMean) / (3 * drySigma), (dryMean - lslC) / (3 * drySigma));
+
+  const flowTemps = pts.length > 0 ? pts.map((p) => p.flowingTempC) : [setpointC];
+  const flowMean = flowTemps.reduce((a, b) => a + b, 0) / flowTemps.length;
+  const flowVar = flowTemps.reduce((a, t) => a + Math.pow(t - flowMean, 2), 0) / Math.max(1, flowTemps.length - 1);
+  const flowSigma = Math.sqrt(flowVar + sigmaRepeatC * sigmaRepeatC + sigmaMountC * sigmaMountC);
+  const cpkFlowing = Math.min((uslC - flowMean) / (3 * flowSigma), (flowMean - lslC) / (3 * flowSigma));
+
+  // PIC internal peak capability (USL = setpoint + 25°C = 275°C; observed reservoir peaks up to 336°C)
+  const estimatedPicC = Math.max(sim.tMaxChannelC, sim.tHeadPeakC, sim.tCorePeakC);
+  const picUsl = setpointC + 25;
+  const cpkPic = (picUsl - estimatedPicC) / (3 * Math.max(3.5, sigmaRepeatC));
+
+  // Heat-up capability vs 15.5 min target (from 250degres.pdf: spread ~1.8 min)
+  const cpkHeatup = (15.5 - sim.heatUpTimeMin) / (3 * 1.45);
+
+  const pBelow = normalCdf((lslC - meanTempC) / sigmaTotalC);
+  const pAbove = 1 - normalCdf((uslC - meanTempC) / sigmaTotalC);
+  const outProb = Math.max(0, Math.min(1, pBelow + pAbove));
+
+  const capabilityStatus: NozzleCpkMetrics['capabilityStatus'] =
+    cpk >= 1.33 ? 'Capable (≥1,33)' : cpk >= 1.0 ? 'Acceptable (1,0–1,33)' : 'Non capable (<1,0)';
+
+  const minPlot = setpointC - 55;
+  const maxPlot = setpointC + 65;
+  const bellCurve: { tempC: number; density: number }[] = [];
+  for (let t = minPlot; t <= maxPlot; t += 2) {
+    const z = (t - meanTempC) / sigmaTotalC;
+    const density = (1 / (sigmaTotalC * Math.sqrt(2 * Math.PI))) * Math.exp(-0.5 * z * z);
+    bellCurve.push({ tempC: t, density });
+  }
+
+  return {
+    meanTempC: Math.round(meanTempC * 10) / 10,
+    sigmaSpatialC: Math.round(sigmaSpatialC * 100) / 100,
+    sigmaRepeatC: Math.round(sigmaRepeatC * 100) / 100,
+    sigmaMountC: Math.round(sigmaMountC * 100) / 100,
+    sigmaTotalC: Math.round(sigmaTotalC * 100) / 100,
+    lslC,
+    uslC,
+    cp: Math.round(cp * 100) / 100,
+    cpk: Math.round(cpk * 100) / 100,
+    cpkDryBench: Math.round(cpkDryBench * 100) / 100,
+    cpkFlowing: Math.round(cpkFlowing * 100) / 100,
+    cpkPic: Math.round(cpkPic * 100) / 100,
+    estimatedPicC: Math.round(estimatedPicC * 10) / 10,
+    cpkHeatup: Math.round(cpkHeatup * 100) / 100,
+    outOfSpecPct: Math.round(outProb * 1000) / 10,
+    ppmOutOfSpec: Math.round(outProb * 1_000_000),
+    capabilityStatus,
+    bellCurve,
+  };
+}
+
+export interface PolicyCpkRow {
+  policyId: RulePolicyMode | 'monozone';
+  label: string;
+  cpkZ156: number;
+  cpkZ260: number;
+  cpkZ520: number;
+  cpkZ832: number;
+  weightedCpk: number;
+  weightedPpm: number;
+  avgHeatupMin: number;
+  /** Cpk PIC sur Z520/Z156 */
+  picRiskCpk: number;
+}
+
+export function computeParcCpkComparison(
+  horizonId: ParcHorizonSummary['id'],
+  setpointC: number,
+  toleranceDeltaC: number,
+  supplier: SupplierType,
+  plasticFlowEnabled: boolean
+): PolicyCpkRow[] {
+  const parc = HISTORICAL_PARC_DEMAND.find((p) => p.id === horizonId) ?? HISTORICAL_PARC_DEMAND[2];
+  const tolProfile: ToleranceProfileId =
+    toleranceDeltaC <= 15 ? 'strict_15' : toleranceDeltaC >= 25 ? 'standard_25' : 'runipsys_20';
+
+  const policies: { id: RulePolicyMode | 'monozone'; label: string }[] = [
+    { id: 'strict_40_60_80', label: 'Stricte Resserrée (Photos 40–60 / 60–80)' },
+    { id: 'legacy_std', label: 'Ancien Standard BDDsimple (Access ≤55 mm)' },
+    { id: 'direction_final', label: 'Direction 26/11/2020 (80 / 100 / 100)' },
+    { id: 'technical_max', label: 'Technique Max Essais (124 / 100 / 120)' },
+    { id: 'monozone', label: 'Monozone Spirale (817019_BANC_CBMOx)' },
+  ];
+
+  const evalForLength = (policyId: RulePolicyMode | 'monozone', L: number) => {
+    if (policyId === 'monozone') {
+      const sim = simulateNozzleThermalBench({
+        bodyLengthMm: L,
+        setpointC,
+        moldTempC: 20,
+        heatingMode: 'monozone',
+        supplier,
+        toleranceProfile: tolProfile,
+        rulePolicy: 'legacy_std',
+        tipFamily: 'EASYTIP',
+        bands: [{ heightMm: 50, thcPosPct: 40 }],
+        tipOffsetMm: 2,
+        gapsBetweenMm: [],
+        gapToDiMm: 0,
+        plasticFlowEnabled,
+        bagueThermalBridge: false,
+        gripacimGrease: true,
+        protectiveTube: true,
+        horizontalMount: true,
+        excessTape3M: false,
+        includeDisparityWorstCase: true,
+      });
+      return { sim, m: computeNozzleCpkMetrics(sim, setpointC, toleranceDeltaC, supplier) };
+    }
+    const opt = optimizeNozzleBandLayout(L, policyId, setpointC, tolProfile, supplier, false, true);
+    const sim = plasticFlowEnabled
+      ? simulateNozzleThermalBench({
+          bodyLengthMm: L,
+          setpointC,
+          moldTempC: 20,
+          heatingMode: 'multizone',
+          supplier,
+          toleranceProfile: tolProfile,
+          rulePolicy: policyId,
+          tipFamily: 'EASYTIP',
+          bands: opt.bands,
+          tipOffsetMm: opt.tipOffsetMm,
+          gapsBetweenMm: opt.gapsBetweenMm,
+          gapToDiMm: opt.gapToDiMm,
+          plasticFlowEnabled: true,
+          bagueThermalBridge: false,
+          gripacimGrease: true,
+          protectiveTube: true,
+          horizontalMount: true,
+          excessTape3M: false,
+          includeDisparityWorstCase: true,
+        })
+      : opt.simResult;
+    return { sim, m: computeNozzleCpkMetrics(sim, setpointC, toleranceDeltaC, supplier) };
+  };
+
+  return policies.map((pol) => {
+    const z156 = evalForLength(pol.id, 105.54);
+    const z260 = evalForLength(pol.id, 208.22);
+    const z520 = evalForLength(pol.id, 468.22);
+    const z832 = evalForLength(pol.id, 780.22);
+
+    let totalWeight = 0;
+    let cpkSum = 0;
+    let ppmSum = 0;
+    let heatSum = 0;
+    for (const bin of parc.bins) {
+      const midL = (bin.minMm + bin.maxMm) / 2;
+      const { sim, m } = evalForLength(pol.id, midL);
+      const w = bin.sharePct;
+      totalWeight += w;
+      cpkSum += m.cpk * w;
+      ppmSum += m.ppmOutOfSpec * w;
+      heatSum += sim.heatUpTimeMin * w;
+    }
+
+    return {
+      policyId: pol.id,
+      label: pol.label,
+      cpkZ156: z156.m.cpk,
+      cpkZ260: z260.m.cpk,
+      cpkZ520: z520.m.cpk,
+      cpkZ832: z832.m.cpk,
+      weightedCpk: Math.round((cpkSum / Math.max(1, totalWeight)) * 100) / 100,
+      weightedPpm: Math.round(ppmSum / Math.max(1, totalWeight)),
+      avgHeatupMin: Math.round((heatSum / Math.max(1, totalWeight)) * 10) / 10,
+      picRiskCpk: Math.min(z156.m.cpkPic, z520.m.cpkPic),
+    };
+  });
+}
+
+export interface StartingProtocolRetrospectiveResult {
+  zMm: number;
+  bodyLengthMm: number;
+  nozzleClass: 'A_B' | 'C';
+  heatingMode: 'multizone' | 'monozone';
+  thcStrategy: 'access_x1_21' | 'centered_50' | 'xhaut_20';
+  simResult: BenchSimResult;
+  stationReadings: {
+    holeName: string;
+    xMm: number;
+    isRegulated: boolean;
+    dryHoleTempC: number;
+    flowHoleTempC: number;
+  }[];
+  /** Amplitude apparente vue UNIQUEMENT aux trous fixes X1..X18 */
+  holesOnlyMinC: number;
+  holesOnlyMaxC: number;
+  holesOnlyAmpC: number;
+  /** Vérité physique continue + PIC interne révélée après Acte 2 */
+  trueContinuousMinC: number;
+  trueContinuousMaxC: number;
+  trueContinuousAmpC: number;
+  blindColdValleyDeltaC: number;
+  hiddenPicDeltaC: number;
+  protocolVerdictApparent: 'Semble Conforme' | 'Alerte visible' | 'Défaut évident';
+  postActe2VerdictReal: 'Conforme réel' | 'Réservoir PIC masqué' | 'Hors tolérance';
+  wouldHaveFound: string[];
+  wouldHaveMissed: string[];
+  configUsed: {
+    bands: BandConfigInput[];
+    gapsBetweenMm: number[];
+    tipOffsetMm: number;
+  };
+}
+
+export function simulateStartingProtocolRetrospective(params: {
+  zMm: 156 | 260 | 520 | 832;
+  nozzleClass: 'A_B' | 'C';
+  heatingMode: 'multizone' | 'monozone';
+  thcStrategy: 'access_x1_21' | 'centered_50' | 'xhaut_20';
+  plasticFlowEnabled: boolean;
+  setpointC: number;
+}): StartingProtocolRetrospectiveResult {
+  const proto =
+    PROTOCOL_CBMOX_DRILLINGS.find((p) => p.zMm === params.zMm) ?? PROTOCOL_CBMOX_DRILLINGS[2];
+  const bodyLengthMm =
+    params.heatingMode === 'monozone' ? proto.bodyLengthMonoMm : proto.bodyLengthMultiMm;
+  const baseCfg = params.nozzleClass === 'C' ? proto.accessBuseC : proto.accessBuseAB;
+
+  const bands: BandConfigInput[] = baseCfg.bands.map((b, idx) => {
+    if (params.thcStrategy === 'centered_50') {
+      return { heightMm: b.heightMm, thcPosPct: idx === 0 ? 42 : 50 };
+    }
+    if (params.thcStrategy === 'xhaut_20') {
+      return { heightMm: b.heightMm, thcPosPct: idx === 0 ? 20 : 20 };
+    }
+    // access_x1_21: X1TC = -21 mm fixed from front -> 42% on H50, 23% on H90!
+    return {
+      heightMm: b.heightMm,
+      thcPosPct: idx === 0 ? (b.heightMm >= 90 ? 23 : 42) : 50,
+    };
+  });
+
+  const simResult = simulateNozzleThermalBench({
+    bodyLengthMm,
+    setpointC: params.setpointC,
+    moldTempC: 20,
+    heatingMode: params.heatingMode,
+    supplier: 'zoppas',
+    toleranceProfile: 'runipsys_20',
+    rulePolicy: 'legacy_std',
+    tipFamily: 'EASYTIP',
+    bands,
+    tipOffsetMm: baseCfg.tipOffsetMm,
+    gapsBetweenMm: baseCfg.gapsBetweenMm,
+    gapToDiMm: 0,
+    tipBridgeLevel: 'nominal',
+    plasticFlowEnabled: params.plasticFlowEnabled,
+    bagueThermalBridge: false,
+    gripacimGrease: true,
+    protectiveTube: true,
+    horizontalMount: true,
+    excessTape3M: false,
+    includeDisparityWorstCase: true,
+  });
+
+  const stations = params.heatingMode === 'monozone' ? proto.monoStationsMm : proto.multiStationsMm;
+  const regX =
+    params.heatingMode === 'monozone' ? proto.monoRegulatedXMm : proto.multiRegulatedXMm;
+
+  const stationReadings = stations
+    .filter((x) => x <= bodyLengthMm + 2)
+    .map((xm, idx) => {
+      const clampedX = Math.min(bodyLengthMm, Math.max(0, xm));
+      const nearest = simResult.profile.reduce((best, cur) =>
+        Math.abs(cur.xMm - clampedX) < Math.abs(best.xMm - clampedX) ? cur : best
+      );
+      return {
+        holeName: `X${idx + 1}`,
+        xMm: Math.round(xm * 10) / 10,
+        isRegulated: regX.some((r) => Math.abs(r - xm) < 1.5),
+        dryHoleTempC: nearest.dryBenchTempC,
+        flowHoleTempC: nearest.flowingTempC,
+      };
+    });
+
+  const holeTemps = stationReadings.map((s) =>
+    params.plasticFlowEnabled ? s.flowHoleTempC : s.dryHoleTempC
+  );
+  const holesOnlyMinC = holeTemps.length > 0 ? Math.min(...holeTemps) : simResult.tMinChannelC;
+  const holesOnlyMaxC = holeTemps.length > 0 ? Math.max(...holeTemps) : simResult.tMaxChannelC;
+  const holesOnlyAmpC = Math.round((holesOnlyMaxC - holesOnlyMinC) * 10) / 10;
+
+  const trueContinuousMinC = simResult.tMinChannelC;
+  const trueContinuousMaxC = simResult.tMaxChannelC;
+  const trueContinuousAmpC = Math.round((trueContinuousMaxC - trueContinuousMinC) * 10) / 10;
+
+  const blindColdValleyDeltaC = Math.max(
+    0,
+    Math.round((holesOnlyMinC - trueContinuousMinC) * 10) / 10
+  );
+  const hiddenPicDeltaC = Math.max(
+    0,
+    Math.round((trueContinuousMaxC - holesOnlyMaxC) * 10) / 10
+  );
+
+  const protocolVerdictApparent: StartingProtocolRetrospectiveResult['protocolVerdictApparent'] =
+    holesOnlyMinC >= params.setpointC - 20 && holesOnlyMaxC <= params.setpointC + 20
+      ? 'Semble Conforme'
+      : holesOnlyMaxC > params.setpointC + 25 || holesOnlyMinC < params.setpointC - 25
+      ? 'Défaut évident'
+      : 'Alerte visible';
+
+  const postActe2VerdictReal: StartingProtocolRetrospectiveResult['postActe2VerdictReal'] =
+    trueContinuousMaxC > params.setpointC + 25 && holesOnlyMaxC <= params.setpointC + 22
+      ? 'Réservoir PIC masqué'
+      : trueContinuousMinC < params.setpointC - 20 || trueContinuousMaxC > params.setpointC + 20
+      ? 'Hors tolérance'
+      : 'Conforme réel';
+
+  const wouldHaveFound: string[] = [];
+  const wouldHaveMissed: string[] = [];
+
+  if (params.heatingMode === 'monozone') {
+    wouldHaveFound.push(
+      `La lenteur de chauffe (${simResult.monoHeatUpTimeMin} min vs ~15 min en Multizone) et le déficit central sur buse longue.`
+    );
+    wouldHaveFound.push(
+      `La bosse thermique de nez créée par les 4 spires pas 5 mm du plan 817019_BANC_CBMOx.`
+    );
+    wouldHaveMissed.push(
+      `L'écart réel dû à l'absence de plastique : en flux matière, l'advection relève la zone centrale de +${simResult.advectionGapGainC.toFixed(1)} °C.`
+    );
+  } else {
+    if (params.nozzleClass === 'C') {
+      wouldHaveFound.push(
+        `Alerte immédiate en tête sur Buse C : BDDsimple impose CC1 = H90 avec X1TC = −21 mm (23 % H), générant une surchauffe > 290 °C en arrière de CC1.`
+      );
+    } else {
+      wouldHaveFound.push(
+        `Profil déjà dans ±20 °C sur Buse A/B grâce aux entraxes historiques très serrés (4 à 30 mm) mais au prix d'un suréquipement coûteux.`
+      );
+    }
+    wouldHaveFound.push(
+      `Validation rapide de la montée à 250 °C en ~${simResult.heatUpTimeMin} min (< 15,5 min cible de 250degres.pdf).`
+    );
+  }
+
+  if (params.thcStrategy === 'xhaut_20') {
+    wouldHaveMissed.push(
+      `Effet « réservoir calorifique » : les perçages X1..X18 n'affichent que ${holesOnlyMaxC.toFixed(1)} °C mais le PIC interne atteint ${trueContinuousMaxC.toFixed(1)} °C (+${hiddenPicDeltaC.toFixed(1)} °C masqué, comme l'essai 67 à 309 °C).`
+    );
+  } else {
+    wouldHaveMissed.push(
+      `Pourquoi le protocole Access X1TC=−21 fonctionne sur CC50 (42 % H) mais casse sur CC90 (23 % H) et sur Buse C.`
+    );
+  }
+  wouldHaveMissed.push(
+    `L'écart maximal réellement atteignable (80–124 mm) et le seuil d'économie de 11 343 €/an, car le protocole initial n'écartait jamais les colliers.`
+  );
+  wouldHaveMissed.push(
+    `La dispersion intrinsèque de répétabilité (±4,0 °C Zoppas sur essais 54–57) et le pont thermique bague passe-fils (-9 °C) ou scotch 3M (+20 °C sur 62C).`
+  );
+
+  return {
+    zMm: params.zMm,
+    bodyLengthMm,
+    nozzleClass: params.nozzleClass,
+    heatingMode: params.heatingMode,
+    thcStrategy: params.thcStrategy,
+    simResult,
+    stationReadings,
+    holesOnlyMinC: Math.round(holesOnlyMinC * 10) / 10,
+    holesOnlyMaxC: Math.round(holesOnlyMaxC * 10) / 10,
+    holesOnlyAmpC,
+    trueContinuousMinC: Math.round(trueContinuousMinC * 10) / 10,
+    trueContinuousMaxC: Math.round(trueContinuousMaxC * 10) / 10,
+    trueContinuousAmpC,
+    blindColdValleyDeltaC,
+    hiddenPicDeltaC,
+    protocolVerdictApparent,
+    postActe2VerdictReal,
+    wouldHaveFound,
+    wouldHaveMissed,
+    configUsed: {
+      bands,
+      gapsBetweenMm: baseCfg.gapsBetweenMm,
+      tipOffsetMm: baseCfg.tipOffsetMm,
+    },
+  };
+}
+

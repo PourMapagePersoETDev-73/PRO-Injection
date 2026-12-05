@@ -10,6 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  ALL_RAW_TRIALS,
   BENCH_NOZZLE_STANDARDS,
   BENCHMARK_TRIALS,
   DEPLOYMENT_MATRIX_P38,
@@ -23,15 +24,22 @@ import {
 } from '../../data/nozzleHeatingBenchData';
 import {
   computeMaxSpacingSweep,
+  computeNozzleCpkMetrics,
+  DEFAULT_MONOZONES_CONFIG,
   getBandSpec,
+  getToleranceDeltaC,
   optimizeNozzleBandLayout,
   simulateNozzleThermalBench,
+  type MonozoneSpiralConfig,
   type RulePolicyMode,
   type SupplierType,
   type TipBridgeLevel,
   type ToleranceProfileId,
 } from '../../utils/nozzleHeatingSolver';
 import { NozzlePhenomenaSchematics } from './NozzlePhenomenaSchematics';
+import { NozzleCpkStatsPanel } from './NozzleCpkStatsPanel';
+import { NozzleStartProtocolTab } from './NozzleStartProtocolTab';
+import { NozzleOptimizedProtocolTab } from './NozzleOptimizedProtocolTab';
 
 interface NozzleHeatingBenchViewProps {
   onSendToDilatation?: (tempFinalC: number, lengthMm: number, label: string) => void;
@@ -39,7 +47,7 @@ interface NozzleHeatingBenchViewProps {
   onOpenInteractiveProduct?: () => void;
 }
 
-type BenchTabId = 'bench' | 'abaque' | 'gains' | 'trials' | 'analysis';
+type BenchTabId = 'bench' | 'protocol' | 'optimized' | 'cpk' | 'abaque' | 'gains' | 'trials' | 'analysis';
 
 /** Map temperature relative to setpoint to IR camera color (Blue -> Cyan -> Green -> Yellow -> Red) */
 function irTempColor(tempC: number, setpointC: number): string {
@@ -83,6 +91,7 @@ export function NozzleHeatingBenchView({
   ]);
   const [tipOffsetMm, setTipOffsetMm] = useState<number>(2);
   const [gapsBetweenMm, setGapsBetweenMm] = useState<number[]>([73]);
+  const [monoConfig, setMonoConfig] = useState<MonozoneSpiralConfig>(DEFAULT_MONOZONES_CONFIG);
 
   // Contact embout <-> moule & plastique dans le canal
   const [tipBridgeLevel, setTipBridgeLevel] = useState<TipBridgeLevel>('nominal');
@@ -112,8 +121,10 @@ export function NozzleHeatingBenchView({
   const [volumeMultiplier, setVolumeMultiplier] = useState<number>(1.0);
   const [extraZoneSavingEur, setExtraZoneSavingEur] = useState<number>(35); // câble + voie régulateur + montage
 
-  // Acte 1 & 2 filter
-  const [trialFilter, setTrialFilter] = useState<'ALL' | 'Acte 1' | 'Acte 2' | 'Déploiement'>('ALL');
+  // Acte 1 & 2 & Techtip filters
+  const [trialFilter, setTrialFilter] = useState<'ALL' | 'Acte 1' | 'Acte 2' | 'Techtip' | 'Déploiement'>('ALL');
+  const [rawZFilter, setRawZFilter] = useState<'ALL' | 156 | 260 | 520 | 832>('ALL');
+  const [rawSearch, setRawSearch] = useState<string>('');
 
   const selectedResin = useMemo(
     () => RESIN_FLOW_PROFILES.find((r) => r.id === resinId) ?? RESIN_FLOW_PROFILES[0],
@@ -135,6 +146,7 @@ export function NozzleHeatingBenchView({
         tipOffsetMm,
         gapsBetweenMm,
         gapToDiMm: 0,
+        monoConfig,
         tipBridgeLevel,
         plasticFlowEnabled,
         resinId,
@@ -158,6 +170,7 @@ export function NozzleHeatingBenchView({
       bands,
       tipOffsetMm,
       gapsBetweenMm,
+      monoConfig,
       tipBridgeLevel,
       plasticFlowEnabled,
       resinId,
@@ -169,6 +182,18 @@ export function NozzleHeatingBenchView({
       excessTape3M,
       includeDisparityWorstCase,
     ]
+  );
+
+  const liveCpk = useMemo(
+    () =>
+      computeNozzleCpkMetrics(
+        simResult,
+        setpointC,
+        getToleranceDeltaC(toleranceProfile),
+        supplier,
+        { excessTape3M, bagueThermalBridge, protectiveTube }
+      ),
+    [simResult, setpointC, toleranceProfile, supplier, excessTape3M, bagueThermalBridge, protectiveTube]
   );
 
   // Auto-optimized comparison for current nozzle length
@@ -416,6 +441,22 @@ export function NozzleHeatingBenchView({
     [trialFilter]
   );
 
+  const filteredRawTrials = useMemo(() => {
+    const q = rawSearch.trim().toLowerCase();
+    return ALL_RAW_TRIALS.filter((row) => {
+      if (trialFilter !== 'ALL' && trialFilter !== 'Déploiement' && row.acte !== trialFilter) {
+        return false;
+      }
+      if (rawZFilter !== 'ALL' && row.zMm !== rawZFilter) return false;
+      if (!q) return true;
+      return (
+        row.code.toLowerCase().includes(q) ||
+        row.config.toLowerCase().includes(q) ||
+        `z${row.zMm}`.includes(q)
+      );
+    });
+  }, [trialFilter, rawZFilter, rawSearch]);
+
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
       {/* Top Header Strip */}
@@ -490,11 +531,14 @@ export function NozzleHeatingBenchView({
       >
         {(
           [
-            { id: 'bench', label: '1. Banc Virtuel & Profil Thermique' },
-            { id: 'abaque', label: '2. Abaque Espacement Max & Limites' },
-            { id: 'gains', label: '3. Matrice Gains & Déploiement (1 799 buses/an)' },
-            { id: 'trials', label: '4. Journal Essais Acte 1 & 2' },
-            { id: 'analysis', label: '5. Analyse Protocole, THC & Plastique' },
+            { id: 'bench', label: '1. Banc Virtuel' },
+            { id: 'protocol', label: '2. Protocole de départ' },
+            { id: 'optimized', label: '3. Protocole optimisé' },
+            { id: 'cpk', label: '4. Statistiques & Cpk' },
+            { id: 'abaque', label: '5. Abaque Espacement' },
+            { id: 'gains', label: '6. Matrice Gains (1 799)' },
+            { id: 'trials', label: `7. Journal Essais (${ALL_RAW_TRIALS.length})` },
+            { id: 'analysis', label: '8. Analyse THC & Flux' },
           ] as { id: BenchTabId; label: string }[]
         ).map((tab) => {
           const active = activeTab === tab.id;
@@ -503,7 +547,7 @@ export function NozzleHeatingBenchView({
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`px-4 py-2 text-xs font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`px-3.5 py-2 text-xs font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 active
                   ? 'bg-[#0B192C] text-white shadow-xs'
                   : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950'
@@ -605,6 +649,7 @@ export function NozzleHeatingBenchView({
                   className="w-full px-2.5 py-2 text-xs font-semibold text-slate-900 bg-slate-50 border border-slate-300 rounded-lg"
                 >
                   <option value="direction_final">Direction 26/11/2020 (80/100/100)</option>
+                  <option value="strict_40_60_80">Stricte Photos (40–60 / 60–80)</option>
                   <option value="technical_max">Technique Max Essais (124/100/120)</option>
                   <option value="legacy_std">Standard Historique (~55 mm)</option>
                 </select>
@@ -882,16 +927,210 @@ export function NozzleHeatingBenchView({
               </div>
 
               {heatingMode === 'monozone' ? (
-                <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-950 space-y-1.5">
-                  <p className="font-bold">
-                    Gorge hélicoïdale usinée dans le corps (plan 817019_BANC_CBMOx)
-                  </p>
-                  <p className="font-mono text-[11px]">
-                    • Tête : 4 spires pas 5 mm · Corps : pas 70 mm · Arrière DI : 2 spires pas 7 mm
-                  </p>
-                  <p className="text-[11px] text-amber-900">
-                    Régulation par un seul thermocouple à X1 = 40 mm côté embout (protocole CBMOx).
-                    Cliquez sur 1, 2 ou 3 Colliers ci-dessus pour repasser en Multizone.
+                <div className="p-3.5 bg-amber-50/80 border border-amber-200 rounded-xl text-xs text-amber-950 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-extrabold">Spirale à Pas Variable (Base 817019)</p>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setMonoConfig(DEFAULT_MONOZONES_CONFIG)}
+                        className={`px-2 py-1 text-[10px] font-bold rounded border cursor-pointer ${
+                          monoConfig.midBoostTurns === 0 && monoConfig.bodyPitchMm === 70
+                            ? 'bg-amber-800 text-white border-amber-800'
+                            : 'bg-white text-amber-900 border-amber-300 hover:bg-amber-100'
+                        }`}
+                      >
+                        Origine 817019
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMonoConfig({
+                            ...DEFAULT_MONOZONES_CONFIG,
+                            midBoostTurns: 5,
+                            midBoostPitchMm: 12,
+                            midBoostCenterPct: 52,
+                          })
+                        }
+                        className={`px-2 py-1 text-[10px] font-bold rounded border cursor-pointer ${
+                          monoConfig.midBoostTurns === 5
+                            ? 'bg-emerald-700 text-white border-emerald-700'
+                            : 'bg-white text-emerald-900 border-emerald-300 hover:bg-emerald-50'
+                        }`}
+                      >
+                        +5 spires milieu
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 bg-white border border-amber-200 rounded-lg p-2.5">
+                    <div className="space-y-0.5">
+                      <div className="flex justify-between text-[11px]">
+                        <span className="font-semibold text-slate-700">Pas corps central</span>
+                        <span className="font-mono font-bold text-slate-950 tabular-nums">
+                          {monoConfig.bodyPitchMm} mm
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={15}
+                        max={90}
+                        step={5}
+                        value={monoConfig.bodyPitchMm}
+                        onChange={(e) =>
+                          setMonoConfig((prev) => ({ ...prev, bodyPitchMm: Number(e.target.value) }))
+                        }
+                        className="w-full accent-amber-700 cursor-pointer"
+                      />
+                    </div>
+
+                    <div className="space-y-0.5 pt-1 border-t border-amber-100">
+                      <div className="flex justify-between text-[11px]">
+                        <span className="font-semibold text-emerald-900">
+                          Spires serrées ajoutées au milieu
+                        </span>
+                        <span className="font-mono font-extrabold text-emerald-800 tabular-nums">
+                          +{monoConfig.midBoostTurns} spires
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={10}
+                        step={1}
+                        value={monoConfig.midBoostTurns}
+                        onChange={(e) =>
+                          setMonoConfig((prev) => ({
+                            ...prev,
+                            midBoostTurns: Number(e.target.value),
+                          }))
+                        }
+                        className="w-full accent-emerald-700 cursor-pointer"
+                      />
+                    </div>
+
+                    {monoConfig.midBoostTurns > 0 && (
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        <div>
+                          <div className="flex justify-between text-[10px] text-slate-600">
+                            <span>Pas milieu</span>
+                            <span className="font-mono font-bold text-slate-900">
+                              {monoConfig.midBoostPitchMm} mm
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={6}
+                            max={25}
+                            step={1}
+                            value={monoConfig.midBoostPitchMm}
+                            onChange={(e) =>
+                              setMonoConfig((prev) => ({
+                                ...prev,
+                                midBoostPitchMm: Number(e.target.value),
+                              }))
+                            }
+                            className="w-full accent-emerald-700 cursor-pointer"
+                          />
+                        </div>
+                        <div>
+                          <div className="flex justify-between text-[10px] text-slate-600">
+                            <span>Position</span>
+                            <span className="font-mono font-bold text-slate-900">
+                              {monoConfig.midBoostCenterPct}%
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={30}
+                            max={75}
+                            step={1}
+                            value={monoConfig.midBoostCenterPct}
+                            onChange={(e) =>
+                              setMonoConfig((prev) => ({
+                                ...prev,
+                                midBoostCenterPct: Number(e.target.value),
+                              }))
+                            }
+                            className="w-full accent-emerald-700 cursor-pointer"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-2 pt-1 border-t border-amber-100">
+                      <div>
+                        <div className="flex justify-between text-[10px] text-slate-600">
+                          <span>Tête (pas 5mm)</span>
+                          <span className="font-mono font-bold">{monoConfig.frontTurns} sp.</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={6}
+                          step={1}
+                          value={monoConfig.frontTurns}
+                          onChange={(e) =>
+                            setMonoConfig((prev) => ({
+                              ...prev,
+                              frontTurns: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full accent-amber-700 cursor-pointer"
+                        />
+                      </div>
+                      <div>
+                        <div className="flex justify-between text-[10px] text-slate-600">
+                          <span>Arrière DI (7mm)</span>
+                          <span className="font-mono font-bold">{monoConfig.rearTurns} sp.</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={4}
+                          step={1}
+                          value={monoConfig.rearTurns}
+                          onChange={(e) =>
+                            setMonoConfig((prev) => ({
+                              ...prev,
+                              rearTurns: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full accent-amber-700 cursor-pointer"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Live Developed Length L_spire + W/kg Summary */}
+                  <div className="grid grid-cols-2 gap-2 bg-white border border-amber-300 rounded-lg p-2.5 font-mono tabular-nums">
+                    <div>
+                      <p className="text-[10px] font-sans font-bold text-slate-600">
+                        Longueur spire totale
+                      </p>
+                      <p className="text-sm font-extrabold text-slate-950">
+                        {simResult.monoSpiral.totalSpiralLengthMm} mm
+                      </p>
+                      <p className="text-[10px] text-amber-800">
+                        {simResult.monoSpiral.totalSpiralLengthM.toFixed(2)} m ·{' '}
+                        {simResult.monoSpiral.totalTurns} spires
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-sans font-bold text-slate-600">
+                        Puissance / Masse acier
+                      </p>
+                      <p className="text-sm font-extrabold text-sky-900">
+                        {simResult.monoSpiral.wPerKg} W/kg
+                      </p>
+                      <p className="text-[10px] text-slate-700">
+                        {simResult.monoSpiral.estimatedPowerW} W · {simResult.steelMassKg.toFixed(2)} kg
+                      </p>
+                    </div>
+                  </div>
+
+                  <p className="text-[11px] text-amber-900 leading-snug">
+                    Régulation par 1 THC à X1 = 40 mm. Cliquez sur 1, 2 ou 3 Colliers ci-dessus pour repasser en Multizone.
                   </p>
                 </div>
               ) : (
@@ -1088,19 +1327,28 @@ export function NozzleHeatingBenchView({
               </div>
 
               <div className="bg-white border border-slate-300 rounded-xl p-3.5 shadow-xs">
-                <p className="text-[11px] font-bold text-slate-500">Chauffe / Coût</p>
+                <p className="text-[11px] font-bold text-slate-500">Chauffe / W·kg</p>
                 <p className="text-lg font-extrabold font-mono tabular-nums text-slate-950 mt-1">
-                  {simResult.heatUpTimeMin} min
+                  {simResult.heatUpTimeMin} min · {simResult.installedWPerKg} W/kg
                 </p>
-                <p className="text-[11px] text-slate-600 font-mono tabular-nums">
+                <p className="text-[11px] text-slate-600 font-mono tabular-nums truncate">
                   {heatingMode === 'monozone'
-                    ? 'Spirale ~37 min'
-                    : `${simResult.totalHardwareCostEur.toFixed(1)} € (${simResult.zoneCount}z)`}
+                    ? `L_spire ${simResult.monoSpiral.totalSpiralLengthM.toFixed(2)} m · ${simResult.steelMassKg.toFixed(2)} kg`
+                    : `${simResult.installedPowerW} W · ${simResult.steelMassKg.toFixed(2)} kg · ${simResult.totalHardwareCostEur.toFixed(0)} €`}
                 </p>
               </div>
 
               <div className="bg-white border border-slate-300 rounded-xl p-3.5 shadow-xs flex flex-col justify-between">
-                <p className="text-[11px] font-bold text-slate-500">Verdict Banc</p>
+                <div className="flex items-center justify-between gap-1">
+                  <p className="text-[11px] font-bold text-slate-500">Verdict &amp; C_pk</p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('cpk')}
+                    className="text-[10px] font-mono font-bold text-sky-800 hover:underline whitespace-nowrap cursor-pointer"
+                  >
+                    Cpk {liveCpk.cpk.toFixed(2)} →
+                  </button>
+                </div>
                 <div className="flex items-center gap-1.5 mt-1">
                   {simResult.verdict === 'Conforme' ? (
                     <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
@@ -1124,7 +1372,7 @@ export function NozzleHeatingBenchView({
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-600 truncate font-mono tabular-nums">
-                  T_min écart : {simResult.tGapMinC.toFixed(1)} °C
+                  T_min {simResult.tGapMinC.toFixed(1)}° · C_pk {liveCpk.cpk.toFixed(2)}
                 </p>
               </div>
             </div>
@@ -1170,7 +1418,7 @@ export function NozzleHeatingBenchView({
                     <linearGradient id="nozzleIrGrad" x1="0%" y1="0%" x2="100%" y2="0%">
                       {simResult.profile
                         .filter((_, idx) => idx % Math.max(1, Math.floor(simResult.profile.length / 40)) === 0)
-                        .map((pt, i, arr) => (
+                        .map((pt, i) => (
                           <stop
                             key={`stop-${i}`}
                             offset={`${(pt.xMm / Math.max(1, simResult.bodyLengthMm)) * 100}%`}
@@ -1178,6 +1426,16 @@ export function NozzleHeatingBenchView({
                           />
                         ))}
                     </linearGradient>
+                    <linearGradient id="nozzleCylShade" x1="0%" y1="0%" x2="0%" y2="100%">
+                      <stop offset="0%" stopColor="#0F172A" stopOpacity="0.25" />
+                      <stop offset="22%" stopColor="#FFFFFF" stopOpacity="0.22" />
+                      <stop offset="56%" stopColor="#FFFFFF" stopOpacity="0.02" />
+                      <stop offset="88%" stopColor="#020617" stopOpacity="0.32" />
+                      <stop offset="100%" stopColor="#020617" stopOpacity="0.46" />
+                    </linearGradient>
+                    <clipPath id="nozzleBodyClip">
+                      <rect x={115} y={74} width={680} height={56} rx={2} />
+                    </clipPath>
                   </defs>
 
                   {/* Coordinate mapping: x=0 at px 115, x=L at px 795 (length 680px) */}
@@ -1231,7 +1489,7 @@ export function NozzleHeatingBenchView({
                           Pont −{simResult.tipBridgeLossW.toFixed(0)} W
                         </text>
 
-                        {/* Nozzle Body Ø37 with IR Thermal Gradient */}
+                        {/* Nozzle Body Ø37 with IR Thermal Gradient + 3D Cylindrical Shading */}
                         <rect
                           x={bx0}
                           y={74}
@@ -1239,6 +1497,14 @@ export function NozzleHeatingBenchView({
                           height={56}
                           rx={2}
                           fill="url(#nozzleIrGrad)"
+                        />
+                        <rect
+                          x={bx0}
+                          y={74}
+                          width={bw}
+                          height={56}
+                          rx={2}
+                          fill="url(#nozzleCylShade)"
                           stroke="#CBD5E1"
                           strokeWidth={1.5}
                         />
@@ -1249,7 +1515,7 @@ export function NozzleHeatingBenchView({
                           width={bw}
                           height={20}
                           fill="#0F172A"
-                          fillOpacity={plasticFlowEnabled ? 0.55 : 0.38}
+                          fillOpacity={plasticFlowEnabled ? 0.55 : 0.36}
                           stroke={plasticFlowEnabled ? '#34D399' : '#94A3B8'}
                           strokeDasharray="4 3"
                           strokeWidth={plasticFlowEnabled ? 1.1 : 0.8}
@@ -1269,19 +1535,6 @@ export function NozzleHeatingBenchView({
                               />
                             );
                           })}
-                        <text
-                          x={bx0 + bw / 2}
-                          y={106}
-                          textAnchor="middle"
-                          fill="#F8FAFC"
-                          fontSize="10"
-                          fontFamily="monospace"
-                          fontWeight="700"
-                        >
-                          {plasticFlowEnabled
-                            ? `Flux ${selectedResin.label} (${flowRateGPerSec} g/s) DI → Embout`
-                            : `Banc sec (Air statique) · Ø37 / Ø21 · L_CB = ${simResult.bodyLengthMm.toFixed(1)} mm`}
-                        </text>
 
                         {/* Heated Manifold DI on Right */}
                         <rect
@@ -1382,21 +1635,49 @@ export function NozzleHeatingBenchView({
                           );
                         })()}
 
-                        {/* Monozone Helical Spiral (817019_BANC_CBMOx) OR Multizone Bands */}
+                        {/* Monozone Helical Spiral (817019_BANC_CBMOx & Variable-Pitch) OR Multizone Bands */}
                         {heatingMode === 'monozone' ? (
                           (() => {
                             const L = Math.max(46, simResult.bodyLengthMm);
-                            const spiralTurns: number[] = [];
-                            // 4 front turns at 5 mm pitch (from x=6 to 26 mm)
-                            for (let x = 6; x <= Math.min(L - 10, 24); x += 5) spiralTurns.push(x);
-                            // Central section pitch 70 mm
-                            for (let x = 55; x < L - 22; x += 70) spiralTurns.push(x);
-                            // 2 rear turns at 7 mm pitch near DI
-                            if (L > 45) {
-                              spiralTurns.push(L - 16);
-                              spiralTurns.push(L - 9);
+                            const yTop = 74;
+                            const yBot = 130;
+                            const yMid = (yTop + yBot) / 2;
+                            const R = (yBot - yTop) / 2;
+                            const steps = 16;
+
+                            const frontSegs: string[] = [];
+                            const midBoostFrontSegs: string[] = [];
+                            const backSegs: string[] = [];
+
+                            for (const t of simResult.monoSpiral.turns) {
+                              const fPts: string[] = [];
+                              for (let k = 0; k <= steps; k++) {
+                                const frac = k / steps;
+                                const theta = frac * Math.PI;
+                                const xPx = scaleX(t.x0 + (t.xMid - t.x0) * frac);
+                                const yPx = yMid - R * Math.cos(theta);
+                                fPts.push(`${k === 0 ? 'M' : 'L'} ${xPx.toFixed(1)} ${yPx.toFixed(1)}`);
+                              }
+                              const fPath = fPts.join(' ');
+                              frontSegs.push(fPath);
+                              if (t.zone === 'mid_boost') midBoostFrontSegs.push(fPath);
+
+                              const bPts: string[] = [];
+                              for (let k = 0; k <= steps; k++) {
+                                const frac = k / steps;
+                                const theta = Math.PI + frac * Math.PI;
+                                const xPx = scaleX(t.xMid + (t.x1 - t.xMid) * frac);
+                                const yPx = yMid - R * Math.cos(theta);
+                                bPts.push(`${k === 0 ? 'M' : 'L'} ${xPx.toFixed(1)} ${yPx.toFixed(1)}`);
+                              }
+                              backSegs.push(bPts.join(' '));
                             }
+
+                            const frontD = frontSegs.join(' ');
+                            const midBoostD = midBoostFrontSegs.join(' ');
+                            const backD = backSegs.join(' ');
                             const monoThcPx = scaleX(Math.min(L - 4, 40));
+
                             return (
                               <g>
                                 <text
@@ -1408,25 +1689,116 @@ export function NozzleHeatingBenchView({
                                   fontWeight="800"
                                   fontFamily="monospace"
                                 >
-                                  Spirale Monozone 817019_BANC_CBMOx · 4×pas 5 mm · corps pas 70 mm · 2×pas 7 mm
+                                  Spirale Monozone · L_spire = {simResult.monoSpiral.totalSpiralLengthMm} mm ({simResult.monoSpiral.totalSpiralLengthM.toFixed(2)} m) · {simResult.monoSpiral.totalTurns} spires · {simResult.monoSpiral.wPerKg} W/kg
                                 </text>
-                                {spiralTurns.map((xm, i) => {
-                                  const px = scaleX(xm);
-                                  const nextPx =
-                                    i < spiralTurns.length - 1
-                                      ? scaleX(Math.min(L, xm + 18))
-                                      : Math.min(bx0 + bw, px + 8);
-                                  return (
+                                <g clipPath="url(#nozzleBodyClip)">
+                                  {/* Faint back-half return behind cylinder */}
+                                  <path
+                                    d={backD}
+                                    fill="none"
+                                    stroke="#F59E0B"
+                                    strokeWidth={1.6}
+                                    strokeDasharray="3 3"
+                                    strokeOpacity={0.22}
+                                  />
+                                  {/* Machined dark helical U-groove */}
+                                  <path
+                                    d={frontD}
+                                    fill="none"
+                                    stroke="#0B192C"
+                                    strokeWidth={5.4}
+                                    strokeOpacity={0.78}
+                                    strokeLinecap="round"
+                                  />
+                                  {/* Metallic chamfer lip on right edge of groove */}
+                                  <path
+                                    d={frontD}
+                                    transform="translate(1.3, 0)"
+                                    fill="none"
+                                    stroke="#E2E8F0"
+                                    strokeWidth={1.2}
+                                    strokeOpacity={0.55}
+                                    strokeLinecap="round"
+                                  />
+                                  {/* Copper/amber heating coil inside groove */}
+                                  <path
+                                    d={frontD}
+                                    fill="none"
+                                    stroke="#F59E0B"
+                                    strokeWidth={2.4}
+                                    strokeLinecap="round"
+                                  />
+                                  {/* Mid-body tight-pitch cluster highlight */}
+                                  {midBoostD && (
                                     <path
-                                      key={`sp-${i}`}
-                                      d={`M ${px} 72 Q ${(px + nextPx) / 2} 102 ${px + 4} 132`}
+                                      d={midBoostD}
                                       fill="none"
-                                      stroke="#F59E0B"
-                                      strokeWidth={2.4}
+                                      stroke="#34D399"
+                                      strokeWidth={2.6}
                                       strokeLinecap="round"
                                     />
-                                  );
-                                })}
+                                  )}
+                                  {/* Specular filament highlight */}
+                                  <path
+                                    d={frontD}
+                                    transform="translate(-0.35, -0.35)"
+                                    fill="none"
+                                    stroke="#FEF3C7"
+                                    strokeWidth={0.9}
+                                    strokeOpacity={0.85}
+                                    strokeLinecap="round"
+                                  />
+                                </g>
+                                {simResult.monoSpiral.midBoostStartMm !== null &&
+                                  simResult.monoSpiral.midBoostEndMm !== null && (
+                                    <g>
+                                      <line
+                                        x1={scaleX(simResult.monoSpiral.midBoostStartMm)}
+                                        y1={66}
+                                        x2={scaleX(simResult.monoSpiral.midBoostEndMm)}
+                                        y2={66}
+                                        stroke="#34D399"
+                                        strokeWidth={2}
+                                      />
+                                      <text
+                                        x={
+                                          (scaleX(simResult.monoSpiral.midBoostStartMm) +
+                                            scaleX(simResult.monoSpiral.midBoostEndMm)) /
+                                          2
+                                        }
+                                        y={62}
+                                        textAnchor="middle"
+                                        fill="#6EE7B7"
+                                        fontSize="9.5"
+                                        fontWeight="700"
+                                        fontFamily="monospace"
+                                      >
+                                        +{monoConfig.midBoostTurns} sp. ({monoConfig.midBoostPitchMm}mm)
+                                      </text>
+                                    </g>
+                                  )}
+                                {/* Machined DI collar flange step at right end */}
+                                <rect
+                                  x={bx0 + bw - 4}
+                                  y={70}
+                                  width={4}
+                                  height={64}
+                                  rx={1}
+                                  fill="#CBD5E1"
+                                  stroke="#475569"
+                                  strokeWidth={0.8}
+                                />
+                                {/* Crisp cylinder silhouette outline over groove edges */}
+                                <rect
+                                  x={bx0}
+                                  y={74}
+                                  width={bw}
+                                  height={56}
+                                  rx={2}
+                                  fill="none"
+                                  stroke="#CBD5E1"
+                                  strokeWidth={1.5}
+                                />
                                 {/* Monozone THC at X1 = 40 mm */}
                                 <line
                                   x1={monoThcPx}
@@ -1566,6 +1938,24 @@ export function NozzleHeatingBenchView({
                             })}
                           </>
                         )}
+
+                        {/* Central Bore Label rendered cleanly above outer bands/grooves */}
+                        <text
+                          x={bx0 + bw / 2}
+                          y={106}
+                          textAnchor="middle"
+                          fill="#F8FAFC"
+                          stroke="#0B192C"
+                          strokeWidth={3.5}
+                          paintOrder="stroke"
+                          fontSize="10"
+                          fontFamily="monospace"
+                          fontWeight="700"
+                        >
+                          {plasticFlowEnabled
+                            ? `Flux ${selectedResin.label} (${flowRateGPerSec} g/s) DI → Embout`
+                            : `Banc sec (Air statique) · Ø37 / Ø21 · L_CB = ${simResult.bodyLengthMm.toFixed(1)} mm`}
+                        </text>
                       </>
                     );
                   })()}
@@ -2444,84 +2834,282 @@ export function NozzleHeatingBenchView({
         </div>
       )}
 
-      {/* TAB 4: HISTORICAL TRIAL LOGS ACTE 1 & ACTE 2 */}
+      {/* TAB 2: PROTOCOLE DE DÉPART RÉTROSPECTIF */}
+      {activeTab === 'protocol' && (
+        <NozzleStartProtocolTab
+          setpointC={setpointC}
+          onLoadConfigToBench={(cfg) => {
+            setBodyLengthMm(cfg.bodyLengthMm);
+            setHeatingMode(cfg.heatingMode);
+            setBands(cfg.bands);
+            setTipOffsetMm(cfg.tipOffsetMm);
+            setGapsBetweenMm(cfg.gapsBetweenMm);
+            setShowProtocolHoles(cfg.showHoles);
+            setActiveTab('bench');
+          }}
+        />
+      )}
+
+      {/* TAB 3: PROTOCOLE OPTIMISÉ (DoE 34 ESSAIS + W/kg) */}
+      {activeTab === 'optimized' && (
+        <NozzleOptimizedProtocolTab
+          setpointC={setpointC}
+          supplier={supplier}
+          plasticFlowEnabled={plasticFlowEnabled}
+          monoConfig={monoConfig}
+          onApplyOptimizedToBench={(cfg) => {
+            setBodyLengthMm(cfg.bodyLengthMm);
+            if (cfg.heatingMode === 'monozone') {
+              setHeatingMode('monozone');
+              if (cfg.monoConfig) setMonoConfig(cfg.monoConfig);
+            } else {
+              const opt = optimizeNozzleBandLayout(
+                cfg.bodyLengthMm,
+                'direction_final',
+                setpointC,
+                toleranceProfile,
+                supplier,
+                bagueThermalBridge,
+                gripacimGrease
+              );
+              setHeatingMode('multizone');
+              setRulePolicy('direction_final');
+              setBands(opt.bands);
+              setTipOffsetMm(opt.tipOffsetMm);
+              setGapsBetweenMm(opt.gapsBetweenMm);
+            }
+            setActiveTab('bench');
+          }}
+        />
+      )}
+
+      {/* TAB 4: STATISTIQUES & CPK */}
+      {activeTab === 'cpk' && (
+        <NozzleCpkStatsPanel
+          simResult={simResult}
+          setpointC={setpointC}
+          toleranceProfile={toleranceProfile}
+          supplier={supplier}
+          plasticFlowEnabled={plasticFlowEnabled}
+          excessTape3M={excessTape3M}
+          bagueThermalBridge={bagueThermalBridge}
+          protectiveTube={protectiveTube}
+          onApplyRulePolicy={(pol) => {
+            handleApplyOptimizer(pol);
+            setActiveTab('bench');
+          }}
+        />
+      )}
+
+      {/* TAB 6: HISTORICAL TRIAL LOGS ACTE 1, ACTE 2 & TECHTIP */}
       {activeTab === 'trials' && (
-        <section className="bg-white border border-slate-300 rounded-2xl p-6 space-y-5 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-200">
-            <div>
-              <h2 className="text-lg font-extrabold text-slate-950">
-                Base d’Essais Représentatifs RUNIPSYS (Acte 1, Acte 2 &amp; Déploiement)
-              </h2>
-              <p className="text-xs text-slate-600">
-                Chargez n’importe quel essai du compte rendu sur le banc virtuel pour comparer la
-                modélisation thermique aux mesures réelles.
-              </p>
+        <div className="space-y-6">
+          <section className="bg-white border border-slate-300 rounded-2xl p-6 space-y-5 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-200">
+              <div>
+                <h2 className="text-lg font-extrabold text-slate-950">
+                  Cas Clés Représentatifs à Charger sur le Banc ({filteredTrials.length})
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Presets calibrés issus d’Acte 1, Acte 2, Techtip &amp; Déploiement (Final.pdf).
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 border border-slate-300 rounded-lg">
+                {(['ALL', 'Acte 1', 'Acte 2', 'Techtip', 'Déploiement'] as const).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setTrialFilter(f)}
+                    className={`px-3 py-1.5 text-xs font-bold rounded-md whitespace-nowrap cursor-pointer ${
+                      trialFilter === f
+                        ? 'bg-[#0B192C] text-white'
+                        : 'text-slate-700 hover:bg-white'
+                    }`}
+                  >
+                    {f === 'ALL' ? 'Tous' : f}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="flex items-center gap-1 p-1 bg-slate-100 border border-slate-300 rounded-lg">
-              {(['ALL', 'Acte 1', 'Acte 2', 'Déploiement'] as const).map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  onClick={() => setTrialFilter(f)}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-md whitespace-nowrap cursor-pointer ${
-                    trialFilter === f
-                      ? 'bg-[#0B192C] text-white'
-                      : 'text-slate-700 hover:bg-white'
-                  }`}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {filteredTrials.map((tr) => (
+                <article
+                  key={tr.id}
+                  className="border border-slate-300 rounded-xl p-4 flex flex-col justify-between gap-3 hover:border-sky-600 transition-colors"
                 >
-                  {f === 'ALL' ? 'Tous les essais' : f}
-                </button>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-mono font-bold text-sky-800">
+                        {tr.acte} · {tr.essaiCode}
+                      </span>
+                      <span
+                        className={`font-bold ${
+                          tr.verdict === 'Conforme'
+                            ? 'text-emerald-700'
+                            : tr.verdict === 'Limite'
+                            ? 'text-amber-700'
+                            : 'text-red-700'
+                        }`}
+                      >
+                        {tr.verdict}
+                      </span>
+                    </div>
+
+                    <h3 className="text-sm font-extrabold text-slate-950">{tr.title}</h3>
+                    <p className="text-xs text-slate-600 leading-relaxed">{tr.observation}</p>
+                  </div>
+
+                  <div className="pt-3 border-t border-slate-200 flex items-center justify-between gap-3">
+                    <div className="text-[11px] font-mono tabular-nums text-slate-700">
+                      Z{tr.zMm} · T_min <strong>{tr.measuredMinC} °C</strong> · Max{' '}
+                      <strong>{tr.measuredPeakC} °C</strong>
+                      {tr.picTempC ? (
+                        <span className="text-orange-700"> · PIC {tr.picTempC} °C</span>
+                      ) : null}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleLoadTrial(tr)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-[#0B192C] hover:bg-sky-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <span>Charger sur le banc</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </article>
               ))}
             </div>
-          </div>
+          </section>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {filteredTrials.map((tr) => (
-              <article
-                key={tr.id}
-                className="border border-slate-300 rounded-xl p-4 flex flex-col justify-between gap-3 hover:border-sky-600 transition-colors"
-              >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-mono font-bold text-sky-800">
-                      {tr.acte} · {tr.essaiCode}
-                    </span>
-                    <span
-                      className={`font-bold ${
-                        tr.verdict === 'Conforme'
-                          ? 'text-emerald-700'
-                          : tr.verdict === 'Limite'
-                          ? 'text-amber-700'
-                          : 'text-red-700'
+          {/* Complete 135-row Raw Database from Acte1, Profile & 250degres PDFs */}
+          <section className="bg-white border border-slate-300 rounded-2xl p-6 space-y-4 shadow-xs">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-200">
+              <div>
+                <h2 className="text-base font-extrabold text-slate-950">
+                  Journal Complet des Mesures Brutes (Acte 1 · Acte 2 · Techtip · Temps 250 °C)
+                </h2>
+                <p className="text-xs text-slate-600">
+                  {filteredRawTrials.length} essais affichés sur {ALL_RAW_TRIALS.length} lignes consolidées (PDFs <span className="font-mono">Acte1</span>, <span className="font-mono">Profile</span> &amp; <span className="font-mono">250degres</span>).
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={rawSearch}
+                  onChange={(e) => setRawSearch(e.target.value)}
+                  placeholder="Rechercher n° essai, C290, Xhaut..."
+                  className="px-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg w-52"
+                />
+                <div className="flex items-center gap-1 p-1 bg-slate-100 border border-slate-300 rounded-lg">
+                  {(['ALL', 156, 260, 520, 832] as const).map((zf) => (
+                    <button
+                      key={`zf-${zf}`}
+                      type="button"
+                      onClick={() => setRawZFilter(zf)}
+                      className={`px-2.5 py-1 text-[11px] font-mono font-bold rounded-md cursor-pointer ${
+                        rawZFilter === zf
+                          ? 'bg-[#0B192C] text-white'
+                          : 'text-slate-700 hover:bg-white'
                       }`}
                     >
-                      {tr.verdict}
-                    </span>
-                  </div>
-
-                  <h3 className="text-sm font-extrabold text-slate-950">{tr.title}</h3>
-                  <p className="text-xs text-slate-600 leading-relaxed">{tr.observation}</p>
+                      {zf === 'ALL' ? 'Toutes Z' : `Z${zf}`}
+                    </button>
+                  ))}
                 </div>
+              </div>
+            </div>
 
-                <div className="pt-3 border-t border-slate-200 flex items-center justify-between gap-3">
-                  <div className="text-[11px] font-mono tabular-nums text-slate-700">
-                    Z{tr.zMm} · T_min <strong>{tr.measuredMinC} °C</strong> · Pic{' '}
-                    <strong>{tr.measuredPeakC} °C</strong>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleLoadTrial(tr)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-[#0B192C] hover:bg-sky-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <span>Charger sur le banc</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
+            <div className="overflow-x-auto max-h-[540px] overflow-y-auto border border-slate-200 rounded-xl">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="sticky top-0 bg-slate-100 border-b border-slate-300 text-slate-700 font-bold z-10">
+                  <tr>
+                    <th className="py-2 px-3">Essai</th>
+                    <th className="py-2 px-3">Phase</th>
+                    <th className="py-2 px-3">Buse</th>
+                    <th className="py-2 px-3">Configuration Colliers / THC</th>
+                    <th className="py-2 px-3 text-right">T_min</th>
+                    <th className="py-2 px-3 text-right">T_max</th>
+                    <th className="py-2 px-3 text-right">Amp.</th>
+                    <th className="py-2 px-3 text-right">PIC IR</th>
+                    <th className="py-2 px-3 text-right">Montée 250°C</th>
+                    <th className="py-2 px-3 text-right">±20°C</th>
+                    <th className="py-2 px-3 text-right">Banc</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 font-mono tabular-nums">
+                  {filteredRawTrials.map((row) => {
+                    const matchedPreset = row.presetId
+                      ? BENCHMARK_TRIALS.find((p) => p.id === row.presetId)
+                      : undefined;
+                    return (
+                      <tr key={`${row.acte}-${row.code}`} className="hover:bg-slate-50">
+                        <td className="py-1.5 px-3 font-bold text-slate-950">{row.code}</td>
+                        <td className="py-1.5 px-3 font-sans text-slate-700">{row.acte}</td>
+                        <td className="py-1.5 px-3">Z{row.zMm}</td>
+                        <td className="py-1.5 px-3 font-sans text-slate-800">{row.config}</td>
+                        <td
+                          className={`py-1.5 px-3 text-right ${
+                            row.tMinC < 230 ? 'text-red-700 font-bold' : 'text-slate-800'
+                          }`}
+                        >
+                          {row.tMinC}°
+                        </td>
+                        <td
+                          className={`py-1.5 px-3 text-right ${
+                            row.tMaxC > 270 ? 'text-orange-700 font-bold' : 'text-slate-800'
+                          }`}
+                        >
+                          {row.tMaxC}°
+                        </td>
+                        <td className="py-1.5 px-3 text-right text-slate-600">{row.ampC}°</td>
+                        <td
+                          className={`py-1.5 px-3 text-right ${
+                            row.picC && row.picC > 280
+                              ? 'text-red-700 font-extrabold'
+                              : row.picC
+                              ? 'text-slate-900 font-bold'
+                              : 'text-slate-400'
+                          }`}
+                        >
+                          {row.picC ? `${row.picC}°` : '—'}
+                        </td>
+                        <td className="py-1.5 px-3 text-right text-slate-700">
+                          {row.warmupMin && row.warmupMax ? `${row.warmupMin}–${row.warmupMax}` : '—'}
+                        </td>
+                        <td
+                          className={`py-1.5 px-3 text-right font-sans font-bold ${
+                            row.status20C === 'OK'
+                              ? 'text-emerald-700'
+                              : row.status20C === 'Limite'
+                              ? 'text-amber-700'
+                              : 'text-red-700'
+                          }`}
+                        >
+                          {row.status20C}
+                        </td>
+                        <td className="py-1.5 px-3 text-right font-sans">
+                          {matchedPreset ? (
+                            <button
+                              type="button"
+                              onClick={() => handleLoadTrial(matchedPreset)}
+                              className="text-[11px] font-bold text-sky-800 hover:underline cursor-pointer"
+                            >
+                              Charger →
+                            </button>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
       )}
 
       {/* TAB 5: ANALYSE PROTOCOLE, THC & PLASTIQUE EN ÉCOULEMENT */}
