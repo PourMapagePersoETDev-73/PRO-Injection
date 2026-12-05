@@ -1,13 +1,16 @@
 import { useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   GitBranch,
+  Link2,
   Search,
   Sparkles,
+  Wrench,
 } from 'lucide-react';
 import {
   METHOD_SCENARIOS,
@@ -26,8 +29,8 @@ type MethodologyTab = 'flow' | 'library';
 
 const CONCEPT_CATEGORIES: ('Tous' | MethodCategory)[] = [
   'Tous',
-  'Cadrage & Processus',
-  'Qualité & Statistiques',
+  'Cadrage & Analyse Fonctionnelle',
+  'Qualité & Risques (AMDEC / MSP)',
   'Achats & Flux',
   'Lean & Résolution',
 ];
@@ -42,10 +45,11 @@ export function MethodologyView({ onNavigate }: MethodologyViewProps) {
   const [checkedChecklist, setCheckedChecklist] = useState<Record<string, boolean>>({});
   const [situationQuery, setSituationQuery] = useState<string>('');
 
-  // Concept Library state
+  // Concept Library state + navigation history
   const [categoryFilter, setCategoryFilter] = useState<'Tous' | MethodCategory>('Tous');
   const [conceptSearch, setConceptSearch] = useState<string>('');
-  const [focusedConceptId, setFocusedConceptId] = useState<string>('kraljic');
+  const [focusedConceptId, setFocusedConceptId] = useState<string>('amdec');
+  const [conceptHistory, setConceptHistory] = useState<string[]>([]);
 
   const activeScenario = useMemo(
     () => METHOD_SCENARIOS.find((s) => s.id === scenarioId) ?? METHOD_SCENARIOS[0],
@@ -74,11 +78,32 @@ export function MethodologyView({ onNavigate }: MethodologyViewProps) {
     }
   };
 
-  const openConceptDetail = (conceptId: string) => {
+  const openConceptDetail = (conceptId: string, pushHistory = true) => {
+    if (pushHistory && activeTab === 'library' && focusedConceptId !== conceptId) {
+      setConceptHistory((prev) => [...prev, focusedConceptId]);
+    }
     setCategoryFilter('Tous');
     setConceptSearch('');
     setFocusedConceptId(conceptId);
     setActiveTab('library');
+  };
+
+  const handleSelectDirectoryConcept = (conceptId: string) => {
+    if (focusedConceptId !== conceptId) {
+      setConceptHistory((prev) => [...prev, focusedConceptId]);
+    }
+    setFocusedConceptId(conceptId);
+  };
+
+  const goBackConcept = () => {
+    setConceptHistory((prev) => {
+      if (prev.length === 0) return prev;
+      const lastId = prev[prev.length - 1];
+      setCategoryFilter('Tous');
+      setConceptSearch('');
+      setFocusedConceptId(lastId);
+      return prev.slice(0, -1);
+    });
   };
 
   const filteredConcepts = useMemo(() => {
@@ -91,7 +116,8 @@ export function MethodologyView({ onNavigate }: MethodologyViewProps) {
         c.shortName.toLowerCase().includes(q) ||
         c.definition.toLowerCase().includes(q) ||
         c.tagline.toLowerCase().includes(q) ||
-        c.industrialExample.toLowerCase().includes(q)
+        c.industrialExample.toLowerCase().includes(q) ||
+        (c.standardRef ?? '').toLowerCase().includes(q)
       );
     });
   }, [categoryFilter, conceptSearch]);
@@ -99,10 +125,17 @@ export function MethodologyView({ onNavigate }: MethodologyViewProps) {
   const focusedConcept: MethodologyConcept = useMemo(
     () =>
       filteredConcepts.find((c) => c.id === focusedConceptId) ??
+      METHODOLOGY_CONCEPTS.find((c) => c.id === focusedConceptId) ??
       filteredConcepts[0] ??
       METHODOLOGY_CONCEPTS[0],
     [filteredConcepts, focusedConceptId]
   );
+
+  const prevConceptLabel = useMemo(() => {
+    if (conceptHistory.length === 0) return null;
+    const prevId = conceptHistory[conceptHistory.length - 1];
+    return METHODOLOGY_CONCEPTS.find((c) => c.id === prevId)?.shortName ?? prevId;
+  }, [conceptHistory]);
 
   const toggleChecklistItem = (key: string) => {
     setCheckedChecklist((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -123,14 +156,14 @@ export function MethodologyView({ onNavigate }: MethodologyViewProps) {
           <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600">
             <span>Méthodes &amp; Génie Industriel · RUNIPSYS V1.3</span>
             <span aria-hidden="true">·</span>
-            <span>Kraljic · ANOVA · APS · BPM · AMDEC · MSP · VSM · 8D</span>
+            <span>Bête à cornes · Pieuvre · QQOQCCP · AMDEC IEC 60812 · Kraljic · ANOVA · APS · BPM</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-950 text-balance">
             Méthodologie &amp; Boîte à Outils Interactive
           </h1>
           <p className="text-sm text-slate-600 max-w-3xl">
-            Déroulez un flux méthode interactif adapté à votre besoin terrain (contrôle pièce/processus,
-            incident qualité, achats ou Lean) et manipulez les graphes visuels de chaque concept clé.
+            Déroulez un flux méthode pas à pas, naviguez entre les concepts amont/aval et utilisez directement
+            l’outil interactif intégré de chaque méthode pour la réaliser.
           </p>
         </div>
 
@@ -157,7 +190,7 @@ export function MethodologyView({ onNavigate }: MethodologyViewProps) {
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
-            <span>2. Concepts &amp; Graphes ({METHODOLOGY_CONCEPTS.length})</span>
+            <span>2. Définitions &amp; Outils ({METHODOLOGY_CONCEPTS.length})</span>
           </button>
         </div>
       </header>
@@ -174,7 +207,7 @@ export function MethodologyView({ onNavigate }: MethodologyViewProps) {
                 </h2>
                 <p className="text-xs text-slate-600">
                   L’assistant génère d’abord le flux d’étapes ordonné, puis cliquez sur chaque bloc pour
-                  développer la checklist, les outils et l’exemple concret.
+                  développer la checklist, ouvrir les définitions et manipuler les outils.
                 </p>
               </div>
 
@@ -430,11 +463,11 @@ export function MethodologyView({ onNavigate }: MethodologyViewProps) {
                                 <button
                                   key={`go-${tl.conceptId}`}
                                   type="button"
-                                  onClick={() => openConceptDetail(tl.conceptId)}
+                                  onClick={() => openConceptDetail(tl.conceptId, false)}
                                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-sky-900 bg-sky-100 hover:bg-sky-200 border border-sky-300 rounded-lg transition-colors cursor-pointer"
                                 >
-                                  <BookOpen className="w-3.5 h-3.5" />
-                                  <span>Graphe &amp; Fiche : {tl.label}</span>
+                                  <Wrench className="w-3.5 h-3.5" />
+                                  <span>Définition &amp; Outil : {tl.label}</span>
                                 </button>
                               ))}
 
@@ -461,7 +494,7 @@ export function MethodologyView({ onNavigate }: MethodologyViewProps) {
         </div>
       )}
 
-      {/* TAB 2: CONCEPTS & INTERACTIVE GRAPHS LIBRARY */}
+      {/* TAB 2: CONCEPTS, DEFINITIONS & INTERACTIVE TOOLS LIBRARY */}
       {activeTab === 'library' && (
         <div className="space-y-6">
           {/* Category Filter + Search */}
@@ -492,7 +525,7 @@ export function MethodologyView({ onNavigate }: MethodologyViewProps) {
                 type="search"
                 value={conceptSearch}
                 onChange={(e) => setConceptSearch(e.target.value)}
-                placeholder="Rechercher Kraljic, ANOVA, APS, BPM..."
+                placeholder="Rechercher AMDEC, Bête à cornes, Pieuvre..."
                 className="w-full pl-9 pr-3 py-2 text-xs font-medium bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-sky-700"
               />
             </div>
@@ -507,8 +540,8 @@ export function MethodologyView({ onNavigate }: MethodologyViewProps) {
                   <button
                     key={c.id}
                     type="button"
-                    onClick={() => setFocusedConceptId(c.id)}
-                    className={`w-full px-4 py-3.5 text-left transition-colors cursor-pointer flex items-start justify-between gap-3 ${
+                    onClick={() => handleSelectDirectoryConcept(c.id)}
+                    className={`w-full px-4 py-3 text-left transition-colors cursor-pointer flex items-start justify-between gap-3 ${
                       active ? 'bg-[#0B192C] text-white' : 'hover:bg-slate-50 text-slate-900'
                     }`}
                   >
@@ -546,9 +579,34 @@ export function MethodologyView({ onNavigate }: MethodologyViewProps) {
 
             {/* Right Interactive Concept Workspace */}
             <section className="xl:col-span-8 bg-white border border-slate-300 rounded-2xl p-5 sm:p-6 space-y-5 shadow-xs">
+              {/* Breadcrumb Back Navigation */}
+              {prevConceptLabel && (
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                  <button
+                    type="button"
+                    onClick={goBackConcept}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg cursor-pointer transition-colors"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Retour à « {prevConceptLabel} »</span>
+                  </button>
+                  <span className="text-[11px] font-mono text-slate-500">
+                    Navigation croisée ({conceptHistory.length})
+                  </span>
+                </div>
+              )}
+
+              {/* Title + Norme + External Calculator */}
               <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-200">
-                <div className="space-y-1">
-                  <p className="text-xs font-bold text-sky-800">{focusedConcept.category}</p>
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold text-sky-800">{focusedConcept.category}</span>
+                    {focusedConcept.standardRef && (
+                      <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-300">
+                        {focusedConcept.standardRef}
+                      </span>
+                    )}
+                  </div>
                   <h2 className="text-xl font-extrabold text-slate-950">{focusedConcept.name}</h2>
                   <p className="text-xs font-semibold text-slate-600">{focusedConcept.tagline}</p>
                 </div>
@@ -568,7 +626,7 @@ export function MethodologyView({ onNavigate }: MethodologyViewProps) {
               {/* Definition & Rule */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
-                  <h3 className="text-xs font-extrabold text-slate-950">Définition</h3>
+                  <h3 className="text-xs font-extrabold text-slate-950">Définition &amp; Rôle</h3>
                   <p className="text-xs text-slate-700 leading-relaxed">
                     {focusedConcept.definition}
                   </p>
@@ -584,18 +642,112 @@ export function MethodologyView({ onNavigate }: MethodologyViewProps) {
                 </div>
               </div>
 
-              {/* Interactive SVG Visualization */}
-              <div className="space-y-2">
-                <h3 className="text-xs font-extrabold text-slate-950">
-                  Schéma &amp; Graphe Interactif
-                </h3>
+              {/* 3 Pillars / Enjeux */}
+              {focusedConcept.pillars && focusedConcept.pillars.length > 0 && (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {focusedConcept.pillars.map((pl) => (
+                    <div
+                      key={pl.title}
+                      className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1"
+                    >
+                      <h4 className="text-xs font-extrabold text-slate-950">{pl.title}</h4>
+                      <p className="text-[11.5px] text-slate-700 leading-snug">{pl.detail}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Prerequisite Callout with Direct Clickable Links (e.g., Bête à cornes, Pieuvre inside AMDEC) */}
+              {focusedConcept.prerequisitesNote && (
+                <div className="p-4 bg-sky-50/80 border border-sky-300 rounded-xl space-y-2.5">
+                  <div className="flex items-start gap-2">
+                    <Link2 className="w-4 h-4 text-sky-800 shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <h3 className="text-xs font-extrabold text-sky-950">
+                        {focusedConcept.prerequisitesNote.title}
+                      </h3>
+                      <p className="text-xs text-slate-800 leading-relaxed">
+                        {focusedConcept.prerequisitesNote.text}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pl-6">
+                    {focusedConcept.prerequisitesNote.conceptLinks.map((lnk) => (
+                      <button
+                        key={`pre-${lnk.conceptId}`}
+                        type="button"
+                        onClick={() => openConceptDetail(lnk.conceptId, true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-[#0B192C] hover:bg-sky-700 rounded-lg transition-colors cursor-pointer shadow-xs"
+                      >
+                        <Wrench className="w-3.5 h-3.5" />
+                        <span>Ouvrir définition &amp; outil : {lnk.label}</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Interactive Tool for Doing It */}
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-extrabold text-slate-950 inline-flex items-center gap-1.5">
+                    <Wrench className="w-3.5 h-3.5 text-sky-800" />
+                    <span>Outil Interactif pour le Réaliser ({focusedConcept.shortName})</span>
+                  </h3>
+                  <span className="text-[11px] text-slate-500">
+                    Modifiez les curseurs, champs ou tableaux ci-dessous
+                  </span>
+                </div>
                 <MethodologyVisual visualKey={focusedConcept.visualKey} />
               </div>
+
+              {/* Optional Sample Table (e.g., AMDEC practical example) */}
+              {focusedConcept.sampleTable && (
+                <div className="space-y-2">
+                  <h3 className="text-xs font-extrabold text-slate-950">
+                    {focusedConcept.sampleTable.title}
+                  </h3>
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table className="w-full text-left border-collapse text-[11px]">
+                      <thead>
+                        <tr className="bg-slate-100 text-slate-800 font-extrabold border-b border-slate-200">
+                          {focusedConcept.sampleTable.headers.map((h) => (
+                            <th key={h} className="px-2.5 py-2 whitespace-nowrap">
+                              {h}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 bg-white">
+                        {focusedConcept.sampleTable.rows.map((row, rIdx) => (
+                          <tr key={`st-row-${rIdx}`}>
+                            {row.map((cell, cIdx) => (
+                              <td
+                                key={`st-cell-${rIdx}-${cIdx}`}
+                                className={`px-2.5 py-2 ${
+                                  cIdx === 0 ? 'font-bold text-slate-950' : 'text-slate-700'
+                                } ${
+                                  cIdx >= 4 && cIdx <= 7 ? 'font-mono font-bold text-center' : ''
+                                }`}
+                              >
+                                {cell}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
 
               {/* Steps + Example + Trap */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
-                  <h3 className="text-xs font-extrabold text-slate-950">Démarche en 3 temps</h3>
+                  <h3 className="text-xs font-extrabold text-slate-950">
+                    Démarche en {focusedConcept.steps.length} étapes
+                  </h3>
                   <ol className="space-y-1.5 text-xs text-slate-700">
                     {focusedConcept.steps.map((st, idx) => (
                       <li key={`cstep-${idx}`} className="flex items-start gap-2">
@@ -623,6 +775,50 @@ export function MethodologyView({ onNavigate }: MethodologyViewProps) {
                   </div>
                 </div>
               </div>
+
+              {/* Related Concepts Cross-Links (Amont / Complément / Aval) */}
+              {focusedConcept.relatedConcepts.length > 0 && (
+                <div className="pt-3 border-t border-slate-200 space-y-3">
+                  <h3 className="text-xs font-extrabold text-slate-950 inline-flex items-center gap-1.5">
+                    <Link2 className="w-3.5 h-3.5 text-sky-800" />
+                    <span>Concepts &amp; Outils Liés (Amont · Complément · Aval)</span>
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {focusedConcept.relatedConcepts.map((rel) => {
+                      const relColor =
+                        rel.relation === 'Amont'
+                          ? 'bg-sky-100 text-sky-900 border-sky-300'
+                          : rel.relation === 'Aval'
+                          ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                          : 'bg-slate-100 text-slate-800 border-slate-300';
+                      return (
+                        <button
+                          key={`rel-${rel.conceptId}-${rel.label}`}
+                          type="button"
+                          onClick={() => openConceptDetail(rel.conceptId, true)}
+                          className="p-3.5 bg-slate-50 hover:bg-white border border-slate-200 hover:border-sky-600 rounded-xl text-left transition-all cursor-pointer flex flex-col justify-between gap-2 group"
+                        >
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className={`text-[10px] font-mono font-extrabold px-2 py-0.5 rounded border ${relColor}`}
+                              >
+                                {rel.relation}
+                              </span>
+                              <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-700 transition-colors" />
+                            </div>
+                            <p className="text-xs font-extrabold text-slate-950">{rel.label}</p>
+                            <p className="text-[11px] text-slate-600 leading-snug">{rel.summary}</p>
+                          </div>
+                          <span className="text-[11px] font-bold text-sky-800 group-hover:underline">
+                            Définition &amp; Outil →
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </section>
           </div>
         </div>
