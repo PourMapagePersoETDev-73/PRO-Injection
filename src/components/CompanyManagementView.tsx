@@ -36,7 +36,7 @@ interface CompanyFinanceState {
   corporateTaxPct: number;
 }
 
-const STORAGE_KEY = 'runipsys_company_finance_v1';
+const STORAGE_KEY = 'hotrunner_company_finance_v1';
 
 const DEFAULT_FINANCE_STATE: CompanyFinanceState = {
   viewPeriod: 'monthly',
@@ -319,7 +319,7 @@ export function CompanyManagementView() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `runipsys_gestion_rentabilite_${state.systemsPerMonth}sys.csv`;
+    a.download = `hotrunner_gestion_rentabilite_${state.systemsPerMonth}sys.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };

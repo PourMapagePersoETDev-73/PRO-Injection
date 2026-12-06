@@ -50,12 +50,12 @@ import type {
 } from './types/app';
 
 const STORAGE_KEYS = {
-  apps: 'runipsys_apps_v1',
-  studies: 'runipsys_studies_v1',
-  dilatation: 'runipsys_dilatation_v1',
-  tasks: 'runipsys_tasks_v1',
-  ops: 'runipsys_ops_v1',
-  industry40: 'runipsys_i40_v1',
+  apps: 'hotrunner_apps_v1',
+  studies: 'hotrunner_studies_v1',
+  dilatation: 'hotrunner_dilatation_v1',
+  tasks: 'hotrunner_tasks_v1',
+  ops: 'hotrunner_ops_v1',
+  industry40: 'hotrunner_i40_v1',
 } as const;
 
 function loadStored<T>(key: string, fallback: T): T {
@@ -342,7 +342,7 @@ export default function App() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `runipsys-workspace-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `hotrunner-workspace-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
     showToast('Espace de travail exporté en JSON.');
@@ -373,8 +373,8 @@ export default function App() {
     if (navigator.share) {
       try {
         await navigator.share({
-          title: 'RUNIPSYS Apps',
-          text: 'Suite d’ingénierie plasturgie RUNIPSYS (buse, dilatation, 3D, planification)',
+          title: 'HotRunner Apps',
+          text: 'Suite d’ingénierie plasturgie HotRunner (buse, dilatation, 3D, planification)',
           url: shareUrl,
         });
         return;
@@ -418,7 +418,7 @@ export default function App() {
       : activeRoute === 'methodology'
       ? 'Méthodologie & Outils'
       : activeRoute === 'company'
-      ? 'Groupe RUNIPSYS, Atelier & Énergie'
+      ? 'Groupe HotRunner, Atelier & Énergie'
       : activeRoute === 'company-finance'
       ? 'Gestion d’Entreprise & Rentabilité'
       : activeRoute === 'industry-40'
@@ -446,7 +446,7 @@ export default function App() {
       ) : (
         <div className="bg-white border-b border-slate-200 px-4 sm:px-6 h-11 flex items-center justify-between text-xs">
           <span className="font-semibold text-slate-800 truncate">
-            RUNIPSYS · {standaloneTitle}
+            HotRunner · {standaloneTitle}
           </span>
           <button
             type="button"

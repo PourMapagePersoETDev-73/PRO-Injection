@@ -22,7 +22,7 @@ export const ISO_THREAD_PRESETS: IsoThreadPreset[] = [
   { id: 'm24x1.5', label: 'M24 × 1.50 (Pas fin)', diameterMm: 24, pitchMm: 1.5, defaultDkmMm: 31.0, note: 'Buse vissée série B/C' },
   { id: 'm24x3', label: 'M24 × 3.00', diameterMm: 24, pitchMm: 3.0, defaultDkmMm: 31.0, note: 'Standard gros pas M24' },
   { id: 'm30x1.5', label: 'M30 × 1.50 (Pas fin)', diameterMm: 30, pitchMm: 1.5, defaultDkmMm: 39.0, note: 'Buse / douille Ø30' },
-  { id: 'm36x1.5', label: 'M36 × 1.50 (Pas fin · M36×150)', diameterMm: 36, pitchMm: 1.5, defaultDkmMm: 46.8, note: 'Buse vissée / bague RUNIPSYS M36×1.5' },
+  { id: 'm36x1.5', label: 'M36 × 1.50 (Pas fin · M36×150)', diameterMm: 36, pitchMm: 1.5, defaultDkmMm: 46.8, note: 'Buse vissée / bague HotRunner M36×1.5' },
   { id: 'm36x4', label: 'M36 × 4.00 (Pas gros)', diameterMm: 36, pitchMm: 4.0, defaultDkmMm: 46.8, note: 'Tirant / gros pas M36' },
   { id: 'm42x1.5', label: 'M42 × 1.50 (Pas fin)', diameterMm: 42, pitchMm: 1.5, defaultDkmMm: 54.0, note: 'Corps buse Série A / douille' },
   { id: 'm48x1.5', label: 'M48 × 1.50 (Pas fin)', diameterMm: 48, pitchMm: 1.5, defaultDkmMm: 61.0, note: 'Douille d’entrée / bague Ø48' },

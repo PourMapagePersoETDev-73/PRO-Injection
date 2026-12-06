@@ -48,7 +48,7 @@ export function PWAInstallButton() {
                   Mode Application Mobile (PWA)
                 </p>
                 <h3 className="text-lg font-bold text-slate-900 mt-0.5">
-                  Installer RUNIPSYS Apps sur smartphone
+                  Installer HotRunner Apps sur smartphone
                 </h3>
               </div>
               <button

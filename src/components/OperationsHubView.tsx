@@ -595,7 +595,7 @@ export function OperationsHubView({
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="space-y-1.5">
               <p className="text-xs font-semibold text-sky-400">
-                Pilotage Global RUNIPSYS · Jumeau Entreprise (Flux), Ordonnancement, Simulateur Injection &amp; KPI
+                Pilotage Global HotRunner · Jumeau Entreprise (Flux), Ordonnancement, Simulateur Injection &amp; KPI
               </p>
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
                 Ordonnancement, Jumeau Entreprise &amp; Simulateur Injection
@@ -643,7 +643,7 @@ export function OperationsHubView({
         <div className="lg:col-span-4 relative min-h-[160px] bg-slate-900">
           <img
             src={digitalTwinImg}
-            alt="Jumeau numérique bloc chaud RUNIPSYS"
+            alt="Jumeau numérique bloc chaud HotRunner"
             referrerPolicy="no-referrer"
             className="w-full h-full object-cover"
           />
@@ -2285,7 +2285,7 @@ export function OperationsHubView({
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-800 mb-1">
-                    Gamme RUNIPSYS
+                    Gamme HotRunner
                   </label>
                   <select
                     value={npFamily}

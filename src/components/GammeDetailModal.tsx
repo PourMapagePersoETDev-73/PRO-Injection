@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, ExternalLink, Flame, Layers, X } from 'lucide-react';
+import { ArrowRight, Flame, Layers, X } from 'lucide-react';
 import {
   NOZZLE_ENVELOPE_SPECS,
   PRODUCT_OPTIONS,
@@ -7,7 +7,7 @@ import {
   RUNFLOW_TIP_TECHS,
   type ProductFamilySpec,
 } from '../data/interactiveProductData';
-import { assetUrl } from '../utils/assetUrl';
+import { HotRunnerLogo } from './HotRunnerLogo';
 
 interface GammeDetailModalProps {
   family: ProductFamilySpec | null;
@@ -83,12 +83,9 @@ export function GammeDetailModal({
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
-            <img
-              src={assetUrl('/assets/runipsys/logo_runipsys.png')}
-              alt="RUNIPSYS"
-              referrerPolicy="no-referrer"
-              className="hidden sm:block h-7 w-auto object-contain bg-white rounded-md px-2 py-0.5"
-            />
+            <span className="hidden sm:inline-flex items-center bg-white rounded-md px-2 py-1">
+              <HotRunnerLogo size="md" />
+            </span>
             <button
               type="button"
               onClick={onClose}
@@ -108,7 +105,7 @@ export function GammeDetailModal({
             <div className="lg:col-span-5 bg-[#07111F] border border-slate-800 rounded-xl overflow-hidden flex flex-col justify-between">
               <div className="px-3.5 py-2.5 border-b border-slate-800 flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold text-slate-300">
-                  {viewMode === 'realistic' ? 'Rendu industriel réaliste' : 'Plan CAO RUNIPSYS'}
+                  {viewMode === 'realistic' ? 'Rendu industriel réaliste' : 'Plan CAO HotRunner'}
                 </span>
                 {family.imageUrl && (
                   <div className="flex items-center gap-1 bg-slate-900 p-0.5 rounded-md border border-slate-700">
@@ -145,7 +142,7 @@ export function GammeDetailModal({
               >
                 <img
                   src={viewMode === 'realistic' ? family.realisticImageUrl : family.imageUrl}
-                  alt={`${family.name} RUNIPSYS`}
+                  alt={`${family.name} HotRunner`}
                   referrerPolicy="no-referrer"
                   className={
                     viewMode === 'realistic'
@@ -489,32 +486,7 @@ export function GammeDetailModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="px-5 py-4 bg-white border-t border-slate-300 flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <div className="flex flex-wrap items-center gap-3">
-            {family.datasheetUrl && (
-              <a
-                href={family.datasheetUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg transition-colors whitespace-nowrap shrink-0"
-              >
-                <span>Datasheet PDF officielle</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            )}
-            {family.solutionUrl && (
-              <a
-                href={family.solutionUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg transition-colors whitespace-nowrap shrink-0"
-              >
-                <span>Page solution runipsys.com</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            )}
-          </div>
-
+        <div className="px-5 py-4 bg-white border-t border-slate-300 flex flex-wrap items-center justify-end gap-3 shrink-0">
           <button
             type="button"
             onClick={() => {

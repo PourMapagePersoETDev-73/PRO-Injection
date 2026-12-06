@@ -430,7 +430,7 @@ export function NozzlePhenomenaSchematics({
       moldTempC,
       heatingMode: 'multizone' as const,
       supplier,
-      toleranceProfile: 'runipsys_20' as const,
+      toleranceProfile: 'hotrunner_20' as const,
       rulePolicy: 'direction_final' as const,
       tipFamily,
       tipOffsetMm: 2,

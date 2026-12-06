@@ -112,7 +112,7 @@ interface MyRoleContentState {
   toolboxText: string;
 }
 
-const STORAGE_KEY = 'runipsys_my_role_scope_v1';
+const STORAGE_KEY = 'hotrunner_my_role_scope_v1';
 
 const DEFAULT_ROLE_HATS: RoleHatConfig[] = [
   { id: 'all', label: 'Vue Globale (Mon Périmètre)', period: '2008 – 2026' },
@@ -123,13 +123,13 @@ const DEFAULT_ROLE_HATS: RoleHatConfig[] = [
 ];
 
 const DEFAULT_CONTENT: MyRoleContentState = {
-  heroEyebrow: 'ALBERTO OTTAVIANI · RUNIPSYS EUROPE (MÉRY 73) · 2008 – 2026',
+  heroEyebrow: 'ALBERTO OTTAVIANI · HOTRUNNER EUROPE (MÉRY 73) · 2008 – 2026',
   heroTitle: 'Mon Flux, Mon Périmètre & Mon Rôle Transverse',
   heroSubtitle:
     'De la revue du cahier des charges client jusqu’au SAV sur site : un rôle pivot entre Bureau d’Études, Standardisation CAO → ERP, Achats / Supply Chain et Montage multi-sites (FR · IT · PT).',
   heroKpis: [
     {
-      label: 'Expérience RUNIPSYS',
+      label: 'Expérience HotRunner',
       value: '17 ans',
       sub: 'BE · Standardisation · Indus.',
       valueClass: 'text-white',
@@ -987,7 +987,7 @@ export function MyRolePerimeterView({ onNavigate }: MyRolePerimeterViewProps) {
             viewBox="0 0 1320 350"
             className="min-w-[1040px] w-full h-auto select-none"
             role="img"
-            aria-label="Positionnement du périmètre et du rôle d'Alberto Ottaviani dans le flux RUNIPSYS"
+            aria-label="Positionnement du périmètre et du rôle d'Alberto Ottaviani dans le flux HotRunner"
           >
             {/* Top Bridge: Périmètre Transverse & Arbitrage (Auto-wrapping inside box) */}
             <rect

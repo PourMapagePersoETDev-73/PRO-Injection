@@ -195,7 +195,7 @@ export function TorqueCalcView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `runipsys_couple_serrage_M${diameterMm}x${pitchMm}_${femaleMaterial.id}.csv`;
+    a.download = `hotrunner_couple_serrage_M${diameterMm}x${pitchMm}_${femaleMaterial.id}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };

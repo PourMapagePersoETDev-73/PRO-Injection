@@ -99,7 +99,7 @@ export function NozzleCpkStatsPanel({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-200">
           <div className="space-y-1">
             <h2 className="text-lg font-extrabold text-slate-950">
-              Capabilité Statistique C_p / C_pk &amp; Dispersion Réelle (135 essais RUNIPSYS)
+              Capabilité Statistique C_p / C_pk &amp; Dispersion Réelle (135 essais HotRunner)
             </h2>
             <p className="text-xs text-slate-600 max-w-3xl">
               Croisement de la variance spatiale 1D sur la buse actuelle (<span className="font-mono">L_CB = {simResult.bodyLengthMm.toFixed(1)} mm</span>),

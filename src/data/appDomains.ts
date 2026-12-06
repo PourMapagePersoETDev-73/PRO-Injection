@@ -127,7 +127,7 @@ export const APP_POLE_GROUPS: AppPoleGroup[] = [
       },
       {
         route: 'company',
-        navLabel: 'Groupe RUNIPSYS & Énergie',
+        navLabel: 'Groupe HotRunner & Énergie',
         subtitle: 'Parc CNC, Méry & élec vs hydraulique',
       },
     ],

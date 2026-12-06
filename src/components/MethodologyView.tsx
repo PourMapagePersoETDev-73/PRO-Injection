@@ -265,7 +265,7 @@ export function MethodologyView({ onNavigate }: MethodologyViewProps) {
       <header className="bg-white border border-slate-300 rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-xs">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600">
-            <span>Méthodes &amp; Génie Industriel · RUNIPSYS V1.3</span>
+            <span>Méthodes &amp; Génie Industriel · HotRunner V1.3</span>
             <span aria-hidden="true">·</span>
             <span>AMDEC · 8D / Ishikawa · 5S / SMED · Pareto · Bête à cornes · Pieuvre</span>
           </div>

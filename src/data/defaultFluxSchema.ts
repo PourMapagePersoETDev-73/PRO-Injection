@@ -1134,11 +1134,11 @@ export const DEFAULT_FLUX_CUSTOM_TEXTS: FluxCustomTexts = {
   simSubtitle:
     'Ajustez le mix fournisseurs Chine (2 j) vs Europe (2–6 mois), le mode de transport CN→EU, l’effectif BE et la capacité atelier pour visualiser l’impact sur les délais, les coûts transport et le goulot.',
   isoTitle:
-    '2. Schéma Visuel Isométrique : Double Appro Chine (~2 j) / Europe (2–6 mois) · Transport · RUNIPSYS · TIER 1 Usine Injection',
+    '2. Schéma Visuel Isométrique : Double Appro Chine (~2 j) / Europe (2–6 mois) · Transport · HotRunner · TIER 1 Usine Injection',
   isoSubtitle:
-    'Visualisation dynamique des deux filières d’approvisionnement (Chine vs Europe), du poids décisif du transport, du cœur RUNIPSYS, du Mouliste et de l’Usine d’Injection Plastique TIER 1 (Équipementier Rang 1).',
+    'Visualisation dynamique des deux filières d’approvisionnement (Chine vs Europe), du poids décisif du transport, du cœur HotRunner, du Mouliste et de l’Usine d’Injection Plastique TIER 1 (Équipementier Rang 1).',
   topPhysicalArrow:
-    'FLUX PHYSIQUES → (Fournisseurs Chine 2 j & Europe 2–6 mois · Transport Mer/Air/Route · Montage RUNIPSYS · Mouliste · Usine Injection TIER 1)',
+    'FLUX PHYSIQUES → (Fournisseurs Chine 2 j & Europe 2–6 mois · Transport Mer/Air/Route · Montage HotRunner · Mouliste · Usine Injection TIER 1)',
   bottomInfoArrow:
     '← FLUX D’INFORMATIONS (Commande TIER 1 / Mouliste · Tri Resp. BE · Boucles Indices · Prénomenclature · Achats Chine & Europe)',
   bilateralLegend:
@@ -1151,7 +1151,7 @@ export const DEFAULT_FLUX_CUSTOM_TEXTS: FluxCustomTexts = {
   euSupplierSubtitle: 'France / UE · Aciers 1.2312 · Traitements',
   euTransportTitle: 'Transport Route EU',
   euTransportSubtitle: 'Transit court 2–4 j (coût modéré)',
-  centerTitle: 'ENTREPRISE · RUNIPSYS',
+  centerTitle: 'ENTREPRISE · HotRunner',
   moldmakerTitle: 'Mouliste (Outilleur)',
   moldmakerSubtitle: 'France · Italie · Portugal',
   tier1Title: 'TIER 1 · Équipementier Rang 1',

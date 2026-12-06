@@ -133,7 +133,7 @@ export function LzBendingSimView({
 
   // Thermal & assembly strategy
   const [tempSimC, setTempSimC] = useState<number>(300);
-  const [assemblyMode, setAssemblyMode] = useState<LzAssemblyMode>('runipsys_half');
+  const [assemblyMode, setAssemblyMode] = useState<LzAssemblyMode>('hotrunner_half');
   const [assemblyTempC, setAssemblyTempC] = useState<number>(125);
   const [coldRefTempC, setColdRefTempC] = useState<number>(20);
   const [hotRefTempC, setHotRefTempC] = useState<number>(300);
@@ -319,11 +319,11 @@ export function LzBendingSimView({
     }
   };
 
-  // Temperature curve 0..400 °C comparing RUNIPSYS half-expansion vs Cold assembly
+  // Temperature curve 0..400 °C comparing HotRunner half-expansion vs Cold assembly
   const curveTemps = [0, 20, 60, 100, 125, 160, 200, 250, 280, 300, 320, 350, 400];
   const curveData = useMemo(() => {
     return curveTemps.map((t) => {
-      const rRunipsys = evaluateLzBending({
+      const rHotrunner = evaluateLzBending({
         distanceLMm,
         heightZMm,
         dExtMm,
@@ -334,7 +334,7 @@ export function LzBendingSimView({
         manifoldMaterial,
         nozzleMaterial,
         tempSimC: t,
-        assemblyMode: 'runipsys_half',
+        assemblyMode: 'hotrunner_half',
         assemblyTempC,
         coldRefTempC,
         hotRefTempC,
@@ -378,11 +378,11 @@ export function LzBendingSimView({
       });
       return {
         tempC: t,
-        sigmaRunipsys: rRunipsys.sigmaMaxMPa,
+        sigmaHotrunner: rHotrunner.sigmaMaxMPa,
         sigmaCold: rCold.sigmaMaxMPa,
-        sigmaAdm: rRunipsys.sigmaAdmMPa,
-        rp02: rRunipsys.rp02NozzleAtTemp,
-        deltaRunipsys: rRunipsys.deltaBaseMm,
+        sigmaAdm: rHotrunner.sigmaAdmMPa,
+        rp02: rHotrunner.rp02NozzleAtTemp,
+        deltaHotrunner: rHotrunner.deltaBaseMm,
       };
     });
   }, [
@@ -414,7 +414,7 @@ export function LzBendingSimView({
   ]);
 
   const maxChartStress = useMemo(() => {
-    const vals = curveData.flatMap((d) => [d.sigmaRunipsys, d.sigmaCold, d.sigmaAdm]);
+    const vals = curveData.flatMap((d) => [d.sigmaHotrunner, d.sigmaCold, d.sigmaAdm]);
     const peak = Math.max(200, ...vals);
     return Math.ceil(peak / 100) * 100;
   }, [curveData]);
@@ -532,8 +532,8 @@ export function LzBendingSimView({
       'Ratio_L_Z',
       'Matiere_Distributeur',
       'Matiere_Buse',
-      'Delta_RUNIPSYS_mm',
-      'Sigma_RUNIPSYS_MPa',
+      'Delta_HotRunner_mm',
+      'Sigma_HotRunner_MPa',
       'Sigma_MontageFroid_MPa',
       'Sigma_Adm_MPa',
       'Rp02_MPa',
@@ -548,8 +548,8 @@ export function LzBendingSimView({
         evalResult.lzRatio.toFixed(2),
         manifoldMaterial.shortName,
         nozzleMaterial.shortName,
-        pt.deltaRunipsys.toFixed(4),
-        pt.sigmaRunipsys.toFixed(1),
+        pt.deltaHotrunner.toFixed(4),
+        pt.sigmaHotrunner.toFixed(1),
         pt.sigmaCold.toFixed(1),
         pt.sigmaAdm.toFixed(1),
         pt.rp02.toFixed(0),
@@ -560,7 +560,7 @@ export function LzBendingSimView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `runipsys_LZ_L${distanceLMm}_Z${heightZMm}_${architecture}_${nozzleMaterial.id}.csv`;
+    a.download = `hotrunner_LZ_L${distanceLMm}_Z${heightZMm}_${architecture}_${nozzleMaterial.id}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -990,7 +990,7 @@ export function LzBendingSimView({
                     : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
                 }`}
               >
-                {t === assemblyTempC && assemblyMode === 'runipsys_half' ? `${t}° (Neutre)` : `${t}°C`}
+                {t === assemblyTempC && assemblyMode === 'hotrunner_half' ? `${t}° (Neutre)` : `${t}°C`}
               </button>
             ))}
           </div>
@@ -1830,14 +1830,14 @@ export function LzBendingSimView({
               <div className="grid grid-cols-2 gap-1.5 pt-1">
                 <button
                   type="button"
-                  onClick={() => setAssemblyMode('runipsys_half')}
+                  onClick={() => setAssemblyMode('hotrunner_half')}
                   className={`px-2 py-2 text-xs font-bold rounded-md border text-center cursor-pointer transition-colors ${
-                    assemblyMode === 'runipsys_half'
+                    assemblyMode === 'hotrunner_half'
                       ? 'bg-[#0B192C] text-white border-[#0B192C]'
                       : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                   }`}
                 >
-                  RUNIPSYS ½ Dilatation
+                  HotRunner ½ Dilatation
                 </button>
                 <button
                   type="button"
@@ -1852,7 +1852,7 @@ export function LzBendingSimView({
                 </button>
               </div>
 
-              {assemblyMode === 'runipsys_half' && (
+              {assemblyMode === 'hotrunner_half' && (
                 <div className="bg-sky-50/80 border border-sky-200 rounded-md p-2.5 space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-sky-950">
@@ -2005,7 +2005,7 @@ export function LzBendingSimView({
                         ? 'bg-red-100 text-red-700'
                         : evalResult.lzStatus === 'two_part_ok'
                         ? 'bg-emerald-100 text-emerald-800'
-                        : evalResult.lzStatus === 'runipsys_half_ok'
+                        : evalResult.lzStatus === 'hotrunner_half_ok'
                         ? 'bg-sky-100 text-sky-800'
                         : 'bg-emerald-100 text-emerald-800'
                     }`}
@@ -2032,7 +2032,7 @@ export function LzBendingSimView({
                 <div className="flex justify-between text-[10px] font-mono text-slate-500">
                   <span>0</span>
                   <span>2.0 (Conc.)</span>
-                  <span>3.0 (RUNIPSYS)</span>
+                  <span>3.0 (HotRunner)</span>
                 </div>
               </div>
 
@@ -2083,7 +2083,7 @@ export function LzBendingSimView({
                 </p>
               </div>
 
-              {/* RUNIPSYS Advantage or 2-Part Sealing & Torque Summary */}
+              {/* HotRunner Advantage or 2-Part Sealing & Torque Summary */}
               {architecture === 'two_part' && evalResult.leakAnalysis ? (
                 <div className="bg-[#0B192C] text-white border border-slate-800 rounded-lg p-4 space-y-1.5">
                   <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide">
@@ -2140,13 +2140,13 @@ export function LzBendingSimView({
               ) : (
                 <div className="bg-[#0B192C] text-white border border-slate-800 rounded-lg p-4 space-y-1.5">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-sky-400">
-                    Gain ½ Dilatation RUNIPSYS
+                    Gain ½ Dilatation HotRunner
                   </p>
                   <p className="text-2xl font-extrabold font-mono tabular-nums text-emerald-400">
                     -{Math.max(0, evalResult.stressReductionPct).toFixed(0)} %
                   </p>
                   <p className="text-xs text-slate-200 font-mono">
-                    Pic {evalResult.runipsysPeakStressMPa.toFixed(0)} vs{' '}
+                    Pic {evalResult.hotrunnerPeakStressMPa.toFixed(0)} vs{' '}
                     <span className="line-through text-slate-400">
                       {evalResult.competitorHotStressMPa.toFixed(0)} MPa
                     </span>
@@ -2192,7 +2192,7 @@ export function LzBendingSimView({
                     type="button"
                     onClick={() => {
                       setIsPlaying(false);
-                      setTempSimC(assemblyMode === 'runipsys_half' ? assemblyTempC : coldRefTempC);
+                      setTempSimC(assemblyMode === 'hotrunner_half' ? assemblyTempC : coldRefTempC);
                     }}
                     title="Revenir à la température neutre sans contrainte"
                     className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded cursor-pointer"
@@ -3304,7 +3304,7 @@ export function LzBendingSimView({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-extrabold text-slate-950">
-                    Principe RUNIPSYS à demi-dilatation : pourquoi L/Z &lt; 3 au lieu de 2
+                    Principe HotRunner à demi-dilatation : pourquoi L/Z &lt; 3 au lieu de 2
                   </h2>
                   <p className="text-xs text-slate-600">
                     En assemblant le système à mi-température (~{assemblyTempC} °C), la buse travaille moitié à froid d’un côté, moitié à chaud de l’autre.
@@ -3365,14 +3365,14 @@ export function LzBendingSimView({
                     Contrainte de flexion σ_max(T) de 0 °C à 400 °C
                   </h2>
                   <p className="text-xs text-slate-600">
-                    Comparaison {architecture === 'two_part' ? 'Buse 2 parties + Jeu' : 'RUNIPSYS demi-dilatation'} vs montage standard à froid ({coldRefTempC} °C)
+                    Comparaison {architecture === 'two_part' ? 'Buse 2 parties + Jeu' : 'HotRunner demi-dilatation'} vs montage standard à froid ({coldRefTempC} °C)
                   </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3 text-xs">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-sky-700">
                     <span className="w-3 h-0.5 bg-sky-600 inline-block" />{' '}
-                    {architecture === 'two_part' ? 'Buse 2 parties + Jeu' : 'RUNIPSYS ½ Dilatation'}
+                    {architecture === 'two_part' ? 'Buse 2 parties + Jeu' : 'HotRunner ½ Dilatation'}
                   </span>
                   <span className="inline-flex items-center gap-1.5 font-semibold text-amber-700">
                     <span className="w-3 h-0.5 bg-amber-600 inline-block border-b border-dashed" /> Montage froid monobloc
@@ -3437,7 +3437,7 @@ export function LzBendingSimView({
 
                   <path
                     d={curveData
-                      .map((d, i) => `${i === 0 ? 'M' : 'L'} ${xForTemp(d.tempC)} ${yForStress(d.sigmaRunipsys)}`)
+                      .map((d, i) => `${i === 0 ? 'M' : 'L'} ${xForTemp(d.tempC)} ${yForStress(d.sigmaHotrunner)}`)
                       .join(' ')}
                     fill="none"
                     stroke="#0284C7"

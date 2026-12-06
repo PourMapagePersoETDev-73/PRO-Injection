@@ -81,7 +81,7 @@ export function NozzleHeatingBenchView({
   const [moldTempC, setMoldTempC] = useState<number>(20);
   const [heatingMode, setHeatingMode] = useState<'multizone' | 'monozone'>('multizone');
   const [supplier, setSupplier] = useState<SupplierType>('zoppas');
-  const [toleranceProfile, setToleranceProfile] = useState<ToleranceProfileId>('runipsys_20');
+  const [toleranceProfile, setToleranceProfile] = useState<ToleranceProfileId>('hotrunner_20');
   const [rulePolicy, setRulePolicy] = useState<RulePolicyMode>('direction_final');
   const [tipFamily, setTipFamily] = useState<'EASYTIP' | 'TECHTIP'>('EASYTIP');
 
@@ -473,7 +473,7 @@ export function NozzleHeatingBenchView({
             Banc d’Essai Virtuel · Chauffe Buse Multizone
           </h1>
           <p className="text-sm text-slate-600 max-w-3xl">
-            Modélisation 1D calibrée sur les 135 essais RUNIPSYS pour anticiper l’espacement max entre
+            Modélisation 1D calibrée sur les 135 essais HotRunner pour anticiper l’espacement max entre
             colliers, les pics de température selon la position du thermocouple (THC) et les gains
             annuels par tranche de longueur.
           </p>
@@ -663,7 +663,7 @@ export function NozzleHeatingBenchView({
                   onChange={(e) => setToleranceProfile(e.target.value as ToleranceProfileId)}
                   className="w-full px-2.5 py-2 text-xs font-semibold text-slate-900 bg-slate-50 border border-slate-300 rounded-lg"
                 >
-                  <option value="runipsys_20">±20 °C (Postulat Runipsys p.12)</option>
+                  <option value="hotrunner_20">±20 °C (Postulat HotRunner p.12)</option>
                   <option value="standard_25">±25 °C (Matière peu exigeante)</option>
                   <option value="strict_15">±15 °C (Matière technique PA66/POM)</option>
                 </select>
@@ -2272,7 +2272,7 @@ export function NozzleHeatingBenchView({
                     <p className="font-bold">Aucune alerte thermique ni géométrique détectée.</p>
                     <p>
                       La configuration respecte la fenêtre cible et les règles de répartition
-                      validées en revue de conception Runipsys.
+                      validées en revue de conception HotRunner.
                     </p>
                   </div>
                 ) : (

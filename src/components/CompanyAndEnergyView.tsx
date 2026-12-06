@@ -13,6 +13,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { assetUrl } from '../utils/assetUrl';
+import { HotRunnerLogo } from './HotRunnerLogo';
 
 export type CompanyTabId = 'energy' | 'group' | 'machines' | 'g4';
 
@@ -37,7 +38,7 @@ const MACHINE_CELLS: MachineCell[] = [
     name: 'SUPER NTJ',
     role: 'Tournage Buses Classe 1',
     specialty: 'Usinage bi-broche / bi-tourelle des corps de buses séries A, B et C.',
-    image: assetUrl('/assets/runipsys/company/machine_super_ntj.jpg'),
+    image: assetUrl('/assets/hotrunner/company/machine_super_ntj.jpg'),
     highlights: ['Concentricité canaux matière', 'Filetages & portées étanches', 'Séries Classe 1'],
   },
   {
@@ -45,7 +46,7 @@ const MACHINE_CELLS: MachineCell[] = [
     name: 'WT-150',
     role: 'Tournage Axes & Mécanismes',
     specialty: 'Production automatisée des axes de leviers, pistons et mécanismes Optimax.',
-    image: assetUrl('/assets/runipsys/company/machine_wt150.jpg'),
+    image: assetUrl('/assets/hotrunner/company/machine_wt150.jpg'),
     highlights: ['Axes haute répétabilité', 'Ravitailleur barres', 'Contrôle dimensionnel série'],
   },
   {
@@ -53,7 +54,7 @@ const MACHINE_CELLS: MachineCell[] = [
     name: 'NTJ-100',
     role: 'Bagues Thermiques & Buses Cl.2',
     specialty: 'Usinage haute finesse des bagues thermiques et buses compactes Classe 2.',
-    image: assetUrl('/assets/runipsys/company/machine_ntj100.jpg'),
+    image: assetUrl('/assets/hotrunner/company/machine_ntj100.jpg'),
     highlights: ['Tolérances serrage réduit', 'Buses Modulflow Cl.2', 'Composants micro-entraxes'],
   },
   {
@@ -61,7 +62,7 @@ const MACHINE_CELLS: MachineCell[] = [
     name: 'Hyundai WIA E200MA',
     role: 'Tournage-Fraisage Pièces Spécifiques',
     specialty: 'Réalisation de pièces spéciales, douilles indexées et raccords sur-mesure.',
-    image: assetUrl('/assets/runipsys/company/machine_wia200.jpg'),
+    image: assetUrl('/assets/hotrunner/company/machine_wia200.jpg'),
     highlights: ['Axe C & outils tournants', 'Pièces prototypes & spéciales', 'Indexation mécanique'],
   },
   {
@@ -69,7 +70,7 @@ const MACHINE_CELLS: MachineCell[] = [
     name: 'Zone Haute Précision (Schaublin / S&T)',
     role: 'Rectification Cylindrique',
     specialty: 'Rectification micrométrique des pointeaux, chemises et portées d’étanchéité.',
-    image: assetUrl('/assets/runipsys/company/machine_schaublin_st.jpg'),
+    image: assetUrl('/assets/hotrunner/company/machine_schaublin_st.jpg'),
     highlights: ['Jeux fonctionnels µm', 'État de surface miroir Ra', 'Aciers traités & carbure'],
   },
   {
@@ -77,7 +78,7 @@ const MACHINE_CELLS: MachineCell[] = [
     name: 'Eumach DVM-3021',
     role: 'Fraisage Distributeurs (Manifolds)',
     specialty: 'Usinage grande capacité des blocs distributeurs, logements et plaques moule.',
-    image: assetUrl('/assets/runipsys/company/machine_dvm3021.jpg'),
+    image: assetUrl('/assets/hotrunner/company/machine_dvm3021.jpg'),
     highlights: ['Blocs grands formats auto', 'Perçages profonds équilibrés', 'Usinage 3D poches chauffe'],
   },
 ];
@@ -131,14 +132,14 @@ const GLOBAL_OFFICES: GlobalOffice[] = [
   {
     country: 'USA & Canada (Windsor / ON)',
     region: 'Amérique du Nord',
-    role: 'RUNIPSYS North America',
+    role: 'HotRunner North America',
     contact: 'John Roland',
     detail: 'Coordination programmes OEM américains, pièces détachées et mise en route.',
   },
   {
     country: 'Chine (Wuhan)',
     region: 'Asie',
-    role: 'RUNIPSYS Asia',
+    role: 'HotRunner Asia',
     contact: 'Chao Li · Wang Hui',
     detail: 'Support industriel, assemblage et déploiement local sur projets internationaux.',
   },
@@ -197,7 +198,7 @@ export function CompanyAndEnergyView({
     setActiveTab(initialTab);
   }, [initialTab]);
 
-  // Measured constants from RUNIPSYS benchmark (15/12/2022, cycle 60s: 5s open / 55s closed, 950 bar)
+  // Measured constants from HotRunner benchmark (15/12/2022, cycle 60s: 5s open / 55s closed, 950 bar)
   const HYD_KWH_PER_NOZZLE_24H = 1.16;
   const ELEC_KWH_PER_NOZZLE_24H = 0.24;
   const DIFF_KWH_PER_NOZZLE_24H = HYD_KWH_PER_NOZZLE_24H - ELEC_KWH_PER_NOZZLE_24H; // 0.92 kWh
@@ -236,19 +237,14 @@ export function CompanyAndEnergyView({
       <div className="bg-[#0B192C] text-white rounded-2xl border border-slate-800 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
         <div className="flex items-start sm:items-center gap-4">
           <div className="bg-white rounded-lg px-3 py-1.5 shrink-0 hidden sm:block">
-            <img
-              src={assetUrl('/assets/runipsys/logo_runipsys.png')}
-              alt="RUNIPSYS"
-              referrerPolicy="no-referrer"
-              className="h-8 w-auto object-contain"
-            />
+            <HotRunnerLogo size="lg" />
           </div>
           <div className="space-y-1">
             <p className="text-xs font-bold text-sky-400">
               Dossier Industriel &amp; Énergétique · Méry (Savoie) · ISO 9001 : 2015
             </p>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-              Groupe RUNIPSYS, Atelier CNC &amp; Comparatif Énergie
+              Groupe HotRunner, Atelier CNC &amp; Comparatif Énergie
             </h1>
           </div>
         </div>
@@ -290,7 +286,7 @@ export function CompanyAndEnergyView({
           {/* Reference Benchmark Summary Banner */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white border border-slate-300 rounded-xl p-4 shadow-xs">
-              <p className="text-xs font-bold text-slate-600">Hydraulique RUNIPSYS (mesuré)</p>
+              <p className="text-xs font-bold text-slate-600">Hydraulique HotRunner (mesuré)</p>
               <p className="text-2xl font-extrabold text-[#0B192C] font-mono tabular-nums mt-1">
                 1,16 <span className="text-sm font-bold text-slate-600">kWh / buse / 24h</span>
               </p>
@@ -467,7 +463,7 @@ export function CompanyAndEnergyView({
               </div>
 
               <div className="bg-amber-50 border border-amber-300 rounded-lg p-3.5 text-xs text-amber-950 space-y-1">
-                <p className="font-extrabold">Conclusion technique &amp; économique RUNIPSYS :</p>
+                <p className="font-extrabold">Conclusion technique &amp; économique HotRunner :</p>
                 <p className="leading-relaxed">
                   Bien que l’actionneur électrique réduise la consommation d’actionnement de{' '}
                   <strong>{PCT_DIFF} %</strong> (0,24 vs 1,16 kWh/buse/24h), l’économie d’électricité
@@ -497,7 +493,7 @@ export function CompanyAndEnergyView({
                 <div className="space-y-3 text-xs">
                   <div>
                     <div className="flex justify-between font-bold text-slate-800 mb-1">
-                      <span>Hydraulique RUNIPSYS (centrale + électrovannes)</span>
+                      <span>Hydraulique HotRunner (centrale + électrovannes)</span>
                       <span className="font-mono tabular-nums">
                         {hydKwhHorizon.toLocaleString('fr-FR', { maximumFractionDigits: 0 })} kWh ·{' '}
                         {hydCostHorizon.toLocaleString('fr-FR', { maximumFractionDigits: 0 })} €
@@ -569,7 +565,7 @@ export function CompanyAndEnergyView({
                     <thead>
                       <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-700">
                         <th className="py-2.5 px-4">Indicateur (par buse)</th>
-                        <th className="py-2.5 px-3 text-right">Hydraulique RUNIPSYS</th>
+                        <th className="py-2.5 px-3 text-right">Hydraulique HotRunner</th>
                         <th className="py-2.5 px-3 text-right">Électrique Concurrence</th>
                         <th className="py-2.5 px-4 text-right">Écart / Gain</th>
                       </tr>
@@ -620,8 +616,8 @@ export function CompanyAndEnergyView({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
             <div className="lg:col-span-5 bg-white border border-slate-300 rounded-xl overflow-hidden shadow-xs flex flex-col">
               <img
-                src={assetUrl('/assets/runipsys/company/mery_hq.jpg')}
-                alt="Siège social RUNIPSYS à Méry (Savoie, France)"
+                src={assetUrl('/assets/hotrunner/company/mery_hq.jpg')}
+                alt="Siège social HotRunner à Méry (Savoie, France)"
                 referrerPolicy="no-referrer"
                 className="w-full h-56 object-cover border-b border-slate-200"
               />
@@ -746,7 +742,7 @@ export function CompanyAndEnergyView({
           <div className="bg-white border border-slate-300 rounded-xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
             <div className="space-y-1">
               <h2 className="text-base font-extrabold text-slate-950">
-                Parc d’Usinage Interne RUNIPSYS — Production Maîtrisée de A à Z
+                Parc d’Usinage Interne HotRunner — Production Maîtrisée de A à Z
               </h2>
               <p className="text-xs text-slate-700">
                 Tournage bi-broche, fraisage distributeurs grande capacité et rectification cylindrique haute précision intégrés.

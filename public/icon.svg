@@ -17,5 +17,5 @@
   <path d="M168 308H204L186 356L168 308Z" fill="#FB923C" />
   <path d="M308 308H344L326 356L308 308Z" fill="#FB923C" />
   <!-- Center R mark -->
-  <text x="256" y="408" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-weight="800" font-size="52" letter-spacing="4" fill="#F8FAFC">RUNIPSYS</text>
+  <text x="256" y="408" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-weight="800" font-size="52" letter-spacing="4" fill="#F8FAFC">HotRunner</text>
 </svg>

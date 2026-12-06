@@ -24,7 +24,7 @@ export const DEFAULT_INDUSTRY40_STATE: Industry40State = {
       powerKw: 18.6,
       cycleCount: 1428,
       operatorOrNote: 'Usinage corps buses Classe 1 · Série C',
-      imageUrl: assetUrl('/assets/runipsys/company/machine_super_ntj.jpg'),
+      imageUrl: assetUrl('/assets/hotrunner/company/machine_super_ntj.jpg'),
       sensors: [
         {
           id: 's-ntj-spindle-temp',
@@ -86,7 +86,7 @@ export const DEFAULT_INDUSTRY40_STATE: Industry40State = {
       powerKw: 14.2,
       cycleCount: 3890,
       operatorOrNote: 'Tournage axes leviers Optimax & pistons',
-      imageUrl: assetUrl('/assets/runipsys/company/machine_wt150.jpg'),
+      imageUrl: assetUrl('/assets/hotrunner/company/machine_wt150.jpg'),
       sensors: [
         {
           id: 's-wt-temp',
@@ -136,7 +136,7 @@ export const DEFAULT_INDUSTRY40_STATE: Industry40State = {
       powerKw: 11.4,
       cycleCount: 942,
       operatorOrNote: 'Bagues thermiques & buses Classe 2 · Vérifier filtre arrosage',
-      imageUrl: assetUrl('/assets/runipsys/company/machine_ntj100.jpg'),
+      imageUrl: assetUrl('/assets/hotrunner/company/machine_ntj100.jpg'),
       sensors: [
         {
           id: 's-ntj100-coolant',
@@ -186,7 +186,7 @@ export const DEFAULT_INDUSTRY40_STATE: Industry40State = {
       powerKw: 12.9,
       cycleCount: 615,
       operatorOrNote: 'Douilles indexées & pièces prototypes RUNFLOW',
-      imageUrl: assetUrl('/assets/runipsys/company/machine_wia200.jpg'),
+      imageUrl: assetUrl('/assets/hotrunner/company/machine_wia200.jpg'),
       sensors: [
         {
           id: 's-wia-rpm',
@@ -224,7 +224,7 @@ export const DEFAULT_INDUSTRY40_STATE: Industry40State = {
       powerKw: 6.8,
       cycleCount: 412,
       operatorOrNote: 'Rectification pointeaux Ø 4/6/8 mm · Tolérance ±2 µm',
-      imageUrl: assetUrl('/assets/runipsys/company/machine_schaublin_st.jpg'),
+      imageUrl: assetUrl('/assets/hotrunner/company/machine_schaublin_st.jpg'),
       sensors: [
         {
           id: 's-rec-room',
@@ -274,7 +274,7 @@ export const DEFAULT_INDUSTRY40_STATE: Industry40State = {
       powerKw: 3.1,
       cycleCount: 118,
       operatorOrNote: 'Attente chargement bridage distributeur 8 points',
-      imageUrl: assetUrl('/assets/runipsys/company/machine_dvm3021.jpg'),
+      imageUrl: assetUrl('/assets/hotrunner/company/machine_dvm3021.jpg'),
       sensors: [
         {
           id: 's-dvm-air',

@@ -128,7 +128,7 @@ export const MATERIALS: MaterialSpec[] = [
     minServiceTempC: -20,
     maxServiceTempC: 550,
     notes:
-      'Acier travail à chaud standard des corps de buses et pointeaux RUNIPSYS : excellente tenue mécanique et résistance à la fatigue thermique jusqu’à 550 °C.',
+      'Acier travail à chaud standard des corps de buses et pointeaux HotRunner : excellente tenue mécanique et résistance à la fatigue thermique jusqu’à 550 °C.',
     color: '#4338CA',
     e20GPa: 215,
     alphaMicroPerK: 11.5,

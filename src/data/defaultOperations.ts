@@ -7,27 +7,27 @@ export const PRODUCT_FAMILY_VISUALS: Record<
 > = {
   optimax: {
     label: 'OPTIMAX',
-    image: assetUrl('/assets/runipsys/optimax.png'),
+    image: assetUrl('/assets/hotrunner/optimax.png'),
     badgeColor: '#0284C7',
   },
   modulflow: {
     label: 'MODULFLOW',
-    image: assetUrl('/assets/runipsys/modulflow.png'),
+    image: assetUrl('/assets/hotrunner/modulflow.png'),
     badgeColor: '#0F766E',
   },
   stepflow: {
     label: 'STEPFLOW',
-    image: assetUrl('/assets/runipsys/stepflow.png'),
+    image: assetUrl('/assets/hotrunner/stepflow.png'),
     badgeColor: '#4338CA',
   },
   lateral_nozzle: {
     label: 'LATERAL NOZZLE',
-    image: assetUrl('/assets/runipsys/lateral_nozzle.png'),
+    image: assetUrl('/assets/hotrunner/lateral_nozzle.png'),
     badgeColor: '#D97706',
   },
   bi_material: {
     label: 'BI-MATERIAL',
-    image: assetUrl('/assets/runipsys/bi_material.png'),
+    image: assetUrl('/assets/hotrunner/bi_material.png'),
     badgeColor: '#7C3AED',
   },
 };

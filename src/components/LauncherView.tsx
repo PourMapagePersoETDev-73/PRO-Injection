@@ -23,10 +23,10 @@ import type {
   SavedDilatationRecord,
   SavedProductStudy,
 } from '../types/app';
-import { assetUrl } from '../utils/assetUrl';
 import { AppIcon } from './AppIcon';
 import type { CompanyTabId } from './CompanyAndEnergyView';
 import { GammeDetailModal } from './GammeDetailModal';
+import { HotRunnerLogo } from './HotRunnerLogo';
 import { ModuleCardPreview, getSearchKeywordsForApp } from './ModuleCardPreview';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -235,7 +235,7 @@ export function LauncherView({
               Suite d’ingénierie plasturgie V1.3 · 4 Pôles Métiers structurés
             </p>
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white text-balance">
-              Poste de pilotage RUNIPSYS
+              Poste de pilotage HotRunner
             </h1>
             <p className="text-sm sm:text-base text-slate-200 leading-relaxed max-w-2xl">
               Accédez en un clic à vos 4 pôles : Conception &amp; Bancs, Calculs RDM, Méthodologie &amp;
@@ -319,7 +319,7 @@ export function LauncherView({
           <div className="relative flex-1 min-h-[215px] overflow-hidden bg-[#07111F]">
             <img
               src={activeHeroProduct.realisticImageUrl}
-              alt={`Système chaud RUNIPSYS ${activeHeroProduct.name}`}
+              alt={`Système chaud HotRunner ${activeHeroProduct.name}`}
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover"
             />
@@ -327,18 +327,13 @@ export function LauncherView({
             <div className="absolute inset-0 bg-gradient-to-r from-[#0B192C]/65 via-transparent to-transparent pointer-events-none" />
 
             <div className="absolute top-3 right-3 bg-white/95 rounded-lg px-2.5 py-1 border border-slate-300 shadow-xs">
-              <img
-                src={assetUrl('/assets/runipsys/logo_runipsys.png')}
-                alt="RUNIPSYS Hot runner systems"
-                referrerPolicy="no-referrer"
-                className="h-6 w-auto object-contain"
-              />
+              <HotRunnerLogo size="md" />
             </div>
 
             <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-[11px] font-bold text-sky-400">
-                  Système officiel RUNIPSYS · {activeHeroProduct.plateSummary}
+                  Système officiel HotRunner · {activeHeroProduct.plateSummary}
                 </p>
                 <p className="text-sm font-extrabold text-white truncate">
                   {activeHeroProduct.name} ·{' '}
@@ -611,7 +606,7 @@ export function LauncherView({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-extrabold text-slate-950">
-              Fiches techniques Gammes RUNIPSYS · Plaques, épaisseurs &amp; options
+              Fiches techniques Gammes HotRunner · Plaques, épaisseurs &amp; options
             </h2>
             <p className="text-xs font-medium text-slate-600">
               Cliquez sur une gamme pour consulter les hauteurs de plaques, bloc chaud, vérins, entraxes et options.

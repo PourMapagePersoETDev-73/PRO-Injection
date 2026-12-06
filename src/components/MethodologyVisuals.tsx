@@ -13,8 +13,8 @@ function BeteACorneVisual() {
   const presets = [
     {
       id: 'buse',
-      label: 'Buse RUNIPSYS',
-      product: 'Buse chaude RUNIPSYS',
+      label: 'Buse HotRunner',
+      product: 'Buse chaude HotRunner',
       who: 'Mouliste / Presse à injecter',
       what: 'Polymère fondu (250 °C)',
       goal: 'Acheminer la matière sans fuite ni point froid jusqu’à l’empreinte',
@@ -185,7 +185,7 @@ interface PieuvreFunc {
 }
 
 function PieuvreVisual() {
-  const [systemName, setSystemName] = useState('Buse Chaude RUNIPSYS');
+  const [systemName, setSystemName] = useState('Buse Chaude HotRunner');
   const milieux = [
     { id: 'm1', label: 'Polymère fondu', x: 85, y: 45 },
     { id: 'm2', label: 'Moule / Empreinte', x: 415, y: 45 },

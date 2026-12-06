@@ -48,7 +48,7 @@ interface PersistedSafetyStockState {
   daysPerWeek: number;
 }
 
-const STORAGE_KEY = 'runipsys_safety_stock_v2';
+const STORAGE_KEY = 'hotrunner_safety_stock_v2';
 
 const DEFAULT_OVERRIDES: Record<string, WeekPlanOverride> = {
   '2025-W28': {
@@ -357,7 +357,7 @@ export function SafetyStockView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `runipsys_planning_stock_S${startWeek}_${startYear}_S${deadlineWeek}_${deadlineYear}.csv`;
+    a.download = `hotrunner_planning_stock_S${startWeek}_${startYear}_S${deadlineWeek}_${deadlineYear}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };

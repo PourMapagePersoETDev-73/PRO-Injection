@@ -11,7 +11,7 @@ import {
 } from '../data/nozzleHeatingBenchData';
 
 export type RulePolicyMode = 'legacy_std' | 'strict_40_60_80' | 'technical_max' | 'direction_final';
-export type ToleranceProfileId = 'strict_15' | 'runipsys_20' | 'standard_25';
+export type ToleranceProfileId = 'strict_15' | 'hotrunner_20' | 'standard_25';
 export type SupplierType = 'zoppas' | 'acim';
 
 export type TipBridgeLevel = 'insulated' | 'nominal' | 'strong';
@@ -223,7 +223,7 @@ export function getToleranceDeltaC(profile: ToleranceProfileId): number {
   switch (profile) {
     case 'strict_15':
       return 15;
-    case 'runipsys_20':
+    case 'hotrunner_20':
       return 20;
     case 'standard_25':
       return 25;
@@ -444,7 +444,7 @@ function solve1DThermalField(
   const n = Math.max(12, Math.round(L / dx) + 1);
   const xGrid = Array.from({ length: n }, (_, i) => Math.min(L, i * dx));
 
-  // Conductance & ambient loss calibrated to Runipsys Ø37 / Ø21 steel nozzle (λ ≈ 139 mm)
+  // Conductance & ambient loss calibrated to HotRunner Ø37 / Ø21 steel nozzle (λ ≈ 139 mm)
   const kA = 20.4; // W·mm/K
   let hP = 0.00105; // W/(mm·K)
   if (options.protectiveTube) hP *= 1.045; // -2 to -3°C center (p.7)
@@ -1052,7 +1052,7 @@ export function simulateNozzleThermalBench(input: BenchSimInput): BenchSimResult
       : verdict === 'Vigilance'
       ? `Thermique exploitable (${tMinChannelC.toFixed(1)}–${tMaxChannelC.toFixed(
           1
-        )} °C) mais écart ou pic hors préconisation standard Runipsys.`
+        )} °C) mais écart ou pic hors préconisation standard HotRunner.`
       : `Hors tolérance thermique ou collision géométrique (${tMinChannelC.toFixed(
           1
         )}–${tMaxChannelC.toFixed(1)} °C).`;
@@ -1131,7 +1131,7 @@ export function computeMaxSpacingSweep(
       moldTempC: 20,
       heatingMode: 'multizone',
       supplier,
-      toleranceProfile: 'runipsys_20',
+      toleranceProfile: 'hotrunner_20',
       rulePolicy: 'technical_max',
       tipFamily: 'EASYTIP',
       bands: [
@@ -1158,7 +1158,7 @@ export function computeMaxSpacingSweep(
       moldTempC: 20,
       heatingMode: 'multizone',
       supplier,
-      toleranceProfile: 'runipsys_20',
+      toleranceProfile: 'hotrunner_20',
       rulePolicy: 'technical_max',
       tipFamily: 'EASYTIP',
       bands: [
@@ -1190,7 +1190,7 @@ export function computeMaxSpacingSweep(
     };
   });
 
-  // Also tie predicted physical max to empirical Runipsys matrix + THC boost
+  // Also tie predicted physical max to empirical HotRunner matrix + THC boost
   const thcBoost = Math.max(-10, (50 - thcPosPct) * 0.45);
   const empirical = followerSpec.empiricalMaxGapAfterH50Mm;
   const predictedMaxHeadGap20CMm = Math.round(
@@ -1620,7 +1620,7 @@ export function computeParcCpkComparison(
 ): PolicyCpkRow[] {
   const parc = HISTORICAL_PARC_DEMAND.find((p) => p.id === horizonId) ?? HISTORICAL_PARC_DEMAND[2];
   const tolProfile: ToleranceProfileId =
-    toleranceDeltaC <= 15 ? 'strict_15' : toleranceDeltaC >= 25 ? 'standard_25' : 'runipsys_20';
+    toleranceDeltaC <= 15 ? 'strict_15' : toleranceDeltaC >= 25 ? 'standard_25' : 'hotrunner_20';
 
   const policies: { id: RulePolicyMode | 'monozone'; label: string }[] = [
     { id: 'strict_40_60_80', label: 'Stricte Resserrée (Photos 40–60 / 60–80)' },
@@ -1786,7 +1786,7 @@ export function simulateStartingProtocolRetrospective(params: {
     moldTempC: 20,
     heatingMode: params.heatingMode,
     supplier: 'zoppas',
-    toleranceProfile: 'runipsys_20',
+    toleranceProfile: 'hotrunner_20',
     rulePolicy: 'legacy_std',
     tipFamily: 'EASYTIP',
     bands,

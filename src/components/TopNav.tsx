@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, ChevronDown, Plus, RefreshCw, Search, X } from 'lucide-react';
 import { APP_POLE_GROUPS, getPoleForRoute, type AppPoleId } from '../data/appDomains';
-import { assetUrl } from '../utils/assetUrl';
 import { APP_BUILD_DATE, APP_VERSION } from '../utils/appUpdate';
 import type { BuiltinRouteId, LauncherAppItem } from '../types/app';
 import { AppIcon } from './AppIcon';
+import { HotRunnerLogo } from './HotRunnerLogo';
 import { getSearchKeywordsForApp } from './ModuleCardPreview';
 
 interface TopNavProps {
@@ -102,12 +102,7 @@ export function TopNav({
               className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-400 rounded cursor-pointer"
             >
               <span className="bg-white rounded-md px-2 sm:px-2.5 py-1 shadow-xs flex items-center">
-                <img
-                  src={assetUrl('/assets/runipsys/logo_runipsys.png')}
-                  alt="RUNIPSYS Hot runner systems"
-                  referrerPolicy="no-referrer"
-                  className="h-5 sm:h-6 w-auto object-contain"
-                />
+                <HotRunnerLogo size="sm" />
               </span>
               <span className="flex flex-col leading-tight">
                 <span className="font-bold text-xs sm:text-sm tracking-tight text-slate-100 flex items-center gap-1.5">

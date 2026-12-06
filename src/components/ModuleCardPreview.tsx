@@ -4,14 +4,14 @@ import { assetUrl } from '../utils/assetUrl';
 import { AppIcon } from './AppIcon';
 
 import digitalTwinImg from '../assets/images/digital_twin_manifold_1795808512031.jpg';
-import heroEngineeringImg from '../assets/images/hero_runipsys_engineering_1795808512202.jpg';
+import heroEngineeringImg from '../assets/images/hero_hotrunner_engineering_1795808512202.jpg';
 import logisticsFlowImg from '../assets/images/logistics_flow_factory_1795808512591.jpg';
 import moduleFinanceKpiImg from '../assets/images/module_finance_kpi_1796394222089.jpg';
 import moduleMethodologyChartsImg from '../assets/images/module_methodology_charts_1796394221579.jpg';
 import moduleNozzleBenchImg from '../assets/images/module_nozzle_bench_1796394220541.jpg';
 import moduleRdmTorqueImg from '../assets/images/module_rdm_torque_1796394220917.jpg';
 import moduleTubeBendingImg from '../assets/images/module_tube_bending_1796394220582.jpg';
-import runipsysModulflowImg from '../assets/images/runipsys_modulflow_realiste_1795809538585.jpg';
+import hotrunnerModulflowImg from '../assets/images/hotrunner_modulflow_realiste_1795809538585.jpg';
 import thermalGaugeImg from '../assets/images/thermal_precision_gauge_1795808512453.jpg';
 
 const SEARCH_KEYWORDS_BY_ROUTE: Partial<Record<BuiltinRouteId, string>> = {
@@ -33,7 +33,7 @@ const SEARCH_KEYWORDS_BY_ROUTE: Partial<Record<BuiltinRouteId, string>> = {
   planner: 'planificateur etudes gantt jalons moulistes kanban',
   'company-finance': 'gestion entreprise rentabilite salaires batiment opex seuil point mort',
   'industry-40': 'industrie 4.0 iiot capteurs cnc trs opc-ua mqtt alertes',
-  company: 'groupe runipsys mery atelier parc cnc electrique hydraulique energie roi',
+  company: 'groupe hotrunner mery atelier parc cnc electrique hydraulique energie roi',
 };
 
 export function getSearchKeywordsForApp(app: LauncherAppItem): string {
@@ -56,7 +56,7 @@ function getPreviewConfig(app: LauncherAppItem): PreviewConfig {
   switch (app.builtinRoute) {
     case 'interactive-product':
       return {
-        imageSrc: runipsysModulflowImg,
+        imageSrc: hotrunnerModulflowImg,
         caption: 'Buses A–D · EASYTIP / TECHTIP',
       };
     case 'nozzle-heating-bench':
@@ -122,12 +122,12 @@ function getPreviewConfig(app: LauncherAppItem): PreviewConfig {
       };
     case 'industry-40':
       return {
-        imageSrc: assetUrl('/assets/runipsys/company/machine_super_ntj.jpg'),
+        imageSrc: assetUrl('/assets/hotrunner/company/machine_super_ntj.jpg'),
         caption: 'Capteurs CNC · TRS & seuils temps réel',
       };
     case 'company':
       return {
-        imageSrc: assetUrl('/assets/runipsys/company/mery_hq.jpg'),
+        imageSrc: assetUrl('/assets/hotrunner/company/mery_hq.jpg'),
         caption: 'Méry-sur-Oise · Parc CNC & ROI énergie',
       };
     default:

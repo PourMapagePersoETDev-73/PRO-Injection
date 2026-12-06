@@ -63,10 +63,10 @@ export async function exportFluxSchemaToPptx({
 }: ExportFluxPptxParams): Promise<void> {
   const pptx = new PptxGenJS();
   pptx.layout = 'LAYOUT_WIDE'; // 13.333 x 7.5 inches
-  pptx.author = 'RUNIPSYS · A. Ottaviani / A. Chakroun';
-  pptx.company = 'RUNIPSYS Hot Runner Systems';
+  pptx.author = 'HotRunner · A. Ottaviani / A. Chakroun';
+  pptx.company = 'HotRunner Systems';
   pptx.subject = 'Flux Global Supply Chain, Suivi BE, Boucles Validation & Jumeau Numérique';
-  pptx.title = 'RUNIPSYS — Schéma Flux Global & Temps d’Étude BE (Modifiable)';
+  pptx.title = 'HotRunner — Schéma Flux Global & Temps d’Étude BE (Modifiable)';
 
   const dateStr = new Intl.DateTimeFormat('fr-FR', {
     day: '2-digit',
@@ -122,12 +122,12 @@ export async function exportFluxSchemaToPptx({
   };
 
   // =========================================================================
-  // SLIDE 1: ARCHITECTURE SUPPLY CHAIN GLOBALE (APPROS CN/EU + TRANSPORT <-> RUNIPSYS <-> TIER 1 INJECTION)
+  // SLIDE 1: ARCHITECTURE SUPPLY CHAIN GLOBALE (APPROS CN/EU + TRANSPORT <-> HOTRUNNER <-> TIER 1 INJECTION)
   // =========================================================================
   const s1 = pptx.addSlide();
   addHeader(
     s1,
-    'RUNIPSYS — Architecture Supply Chain Globale : Double Flux Chine / Europe & TIER 1 Injection',
+    'HotRunner — Architecture Supply Chain Globale : Double Flux Chine / Europe & TIER 1 Injection',
     `R-Project 2018 ↔ CEGID V16 ↔ Jumeau Numérique · Affaire focus : ${selectedProjectLabel} · ${dateStr}`,
     '1 / 5'
   );
@@ -173,7 +173,7 @@ export async function exportFluxSchemaToPptx({
         '• Maritime CN→EU : ~35 j (coût modéré)\n• Mixte : ~18 j / Aérien urgence : ~6 j\n• Route Europe : 2–4 j (coût faible)\n• Arbitrage OTD vs coût logistique',
     },
     {
-      badge: customTexts?.centerTitle ?? 'ENTREPRISE · RUNIPSYS',
+      badge: customTexts?.centerTitle ?? 'ENTREPRISE · HotRunner',
       badgeColor: '0B192C',
       fill: 'DBEAFE',
       border: '1D4ED8',
@@ -889,7 +889,7 @@ export async function exportFluxSchemaToPptx({
   });
 
   s5.addText(
-    'Document généré depuis Suite Apps RUNIPSYS (Jumeau Numérique & Flux Connecté) — Toutes les formes, flèches, graphiques et tableaux sont 100 % modifiables sous PowerPoint.',
+    'Document généré depuis Suite Apps HotRunner (Jumeau Numérique & Flux Connecté) — Toutes les formes, flèches, graphiques et tableaux sont 100 % modifiables sous PowerPoint.',
     {
       x: 0.35,
       y: 7.05,
@@ -902,6 +902,6 @@ export async function exportFluxSchemaToPptx({
   );
 
   await pptx.writeFile({
-    fileName: `RUNIPSYS_Flux_Global_Jumeau_BE_${dateStr.replace(/\//g, '-')}.pptx`,
+    fileName: `HotRunner_Flux_Global_Jumeau_BE_${dateStr.replace(/\//g, '-')}.pptx`,
   });
 }

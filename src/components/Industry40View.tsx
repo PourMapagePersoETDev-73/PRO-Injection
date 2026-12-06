@@ -393,7 +393,7 @@ export function Industry40View({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `runipsys-industrie40-capteurs-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `hotrunner-industrie40-capteurs-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };

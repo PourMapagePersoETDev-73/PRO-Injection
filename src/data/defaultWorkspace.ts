@@ -84,7 +84,7 @@ export const DEFAULT_APPS: LauncherAppItem[] = [
   {
     id: 'app-lz-bending',
     title: 'L/Z & Flexion par Dilatation',
-    subtitle: 'Ratio L/Z (< 3 RUNIPSYS) & Simulateur RDM 0–400 °C',
+    subtitle: 'Ratio L/Z (< 3 HotRunner) & Simulateur RDM 0–400 °C',
     description:
       'Validation L/Z (demi-dilatation ~125 °C vs montage froid < 2) et simulateur RDM style SolidWorks : flexion buse creuse (Øe/Øi, cylindre contact Øc) imposée par dilatation distributeur.',
     category: 'Calcul',
@@ -101,7 +101,7 @@ export const DEFAULT_APPS: LauncherAppItem[] = [
     title: 'Banc d’Essai Chauffe Buse',
     subtitle: 'Espacement max colliers, THC & Gains Multizone',
     description:
-      'Banc virtuel calibré sur les 135 essais RUNIPSYS (Z156–Z832, Ø37) : profil thermique 1D + caméra IR, anticipation des distances max, position THC, H380 et matrice gains (+11,3 k€/an).',
+      'Banc virtuel calibré sur les 135 essais HotRunner (Z156–Z832, Ø37) : profil thermique 1D + caméra IR, anticipation des distances max, position THC, H380 et matrice gains (+11,3 k€/an).',
     category: 'Calcul',
     icon: 'flame',
     accentColor: '#EA580C',
@@ -161,7 +161,7 @@ export const DEFAULT_APPS: LauncherAppItem[] = [
     title: 'Mon Flux & Périmètre',
     subtitle: 'Rôle transverse, CAO→ERP & bilan Indus. (A. Ottaviani)',
     description:
-      'Cartographie interactive de mon périmètre dans le flux RUNIPSYS : pilotage Produit & Industrialisation, passerelle SolidWorks → Access → Cegid PMI, équipe 7 pers. FR/IT/PT et gains chiffrés (+54 k€).',
+      'Cartographie interactive de mon périmètre dans le flux HotRunner : pilotage Produit & Industrialisation, passerelle SolidWorks → Access → Cegid PMI, équipe 7 pers. FR/IT/PT et gains chiffrés (+54 k€).',
     category: 'Gestion',
     icon: 'compass',
     accentColor: '#0284C7',
@@ -203,7 +203,7 @@ export const DEFAULT_APPS: LauncherAppItem[] = [
   },
   {
     id: 'app-company',
-    title: 'Groupe RUNIPSYS, Atelier & Énergie',
+    title: 'Groupe HotRunner, Atelier & Énergie',
     subtitle: 'Comparatif élec/hydraulique, usine Méry & parc CNC',
     description:
       'Présentation du groupe (Méry, filiales monde, références OEM), parc machines CNC d’usinage interne, innovations G4+ et calculateur ROI hydraulique vs actionneur électrique concurrence.',

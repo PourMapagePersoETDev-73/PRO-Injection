@@ -15,7 +15,7 @@ import {
   type StepflowVariant,
   type XlsmSpecLookup,
   type XlsmSystemCode,
-} from '../data/runipsysXlsmMatrix';
+} from '../data/hotrunnerXlsmMatrix';
 import type { EnergyKey, RegulationKey, ViscosityLevel } from '../types/app';
 
 interface XlsmRecapSheetProps {
@@ -253,7 +253,7 @@ export function XlsmRecapSheet({
         <div className="flex items-center gap-2">
           <Ruler className="w-4 h-4 text-sky-700" />
           <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wide">
-            Recap Data XLSM — Calculs Matrices RUNIPSYS
+            Recap Data XLSM — Calculs Matrices HotRunner
           </h4>
         </div>
 

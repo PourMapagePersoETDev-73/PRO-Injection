@@ -119,7 +119,7 @@ export async function checkAndApplyAppUpdate(): Promise<UpdateCheckResult> {
     window.location.reload();
     return {
       status: 'updating',
-      message: 'Actualisation de RUNIPSYS Apps…',
+      message: 'Actualisation de HotRunner Apps…',
     };
   } catch {
     return {

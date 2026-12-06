@@ -2,7 +2,7 @@ import type { MaterialSpec } from '../data/thermobarMaterials';
 import { interpolateRp02, interpolateYoungModulusGPa } from './pressureCalc';
 import { evaluateThreadTorque, type ThreadTorqueResult } from './torqueAndBendingCalc';
 
-export type LzAssemblyMode = 'runipsys_half' | 'competitor_cold';
+export type LzAssemblyMode = 'hotrunner_half' | 'competitor_cold';
 export type LzHeadSupportMode = 'pinned_contact' | 'guided_fixed';
 export type LzNozzleArchitecture = 'monobloc' | 'two_part';
 
@@ -107,8 +107,8 @@ export interface LzBendingInput {
   manifoldMaterial: MaterialSpec; // Matière distributeur (barre marron)
   nozzleMaterial: MaterialSpec; // Matière buse principale (ou Partie 1 basse)
   tempSimC: number; // Température simulée 0..400 °C
-  assemblyMode: LzAssemblyMode; // RUNIPSYS demi-dilatation vs montage à froid
-  assemblyTempC: number; // Mi-température d'assemblage RUNIPSYS (~125 °C)
+  assemblyMode: LzAssemblyMode; // HotRunner demi-dilatation vs montage à froid
+  assemblyTempC: number; // Mi-température d'assemblage HotRunner (~125 °C)
   coldRefTempC: number; // Température à froid (20 °C)
   hotRefTempC: number; // Température de service nominale (250–320 °C)
   headSupportMode: LzHeadSupportMode; // Appui cylindrique court vs bi-encastrée
@@ -127,7 +127,7 @@ export interface LzBeamProfilePoint {
 
 export interface LzBendingResult {
   lzRatio: number;
-  lzStatus: 'standard_ok' | 'runipsys_half_ok' | 'two_part_ok' | 'impossible';
+  lzStatus: 'standard_ok' | 'hotrunner_half_ok' | 'two_part_ok' | 'impossible';
   lzStatusLabel: string;
   lzExplanation: string;
   invalidGeometry: boolean;
@@ -179,8 +179,8 @@ export interface LzBendingResult {
   utilizationPct: number;
   actualSafetyFactor: number;
 
-  // Comparison at hotRefTempC: RUNIPSYS half-expansion vs Cold assembly
-  runipsysPeakStressMPa: number;
+  // Comparison at hotRefTempC: HotRunner half-expansion vs Cold assembly
+  hotrunnerPeakStressMPa: number;
   competitorHotStressMPa: number;
   stressReductionPct: number;
 
@@ -248,7 +248,7 @@ export function evaluateLzBending(input: LzBendingInput): LzBendingResult {
   const alphaManifold = getAlphaPerK(input.manifoldMaterial);
   const alphaManifoldMicroPerK = alphaManifold * 1e6;
   const effectiveAsmTempC =
-    input.assemblyMode === 'runipsys_half' ? input.assemblyTempC : input.coldRefTempC;
+    input.assemblyMode === 'hotrunner_half' ? input.assemblyTempC : input.coldRefTempC;
 
   const deltaAtTemp = (t: number, asmT: number) => L * alphaManifold * (t - asmT);
 
@@ -296,12 +296,12 @@ export function evaluateLzBending(input: LzBendingInput): LzBendingResult {
   let lzStatus: LzBendingResult['lzStatus'] = 'standard_ok';
   let lzStatusLabel = 'OK Standard (L/Z ≤ 2,0)';
   let lzExplanation =
-    'Ratio inférieur ou égal à 2,0 : passe en montage standard à froid comme en demi-dilatation RUNIPSYS.';
+    'Ratio inférieur ou égal à 2,0 : passe en montage standard à froid comme en demi-dilatation HotRunner.';
 
   if (isTwoPart) {
     if (isFretted) {
       lzStatus =
-        lzRatio >= 3.0 ? 'impossible' : lzRatio > 2.0 ? 'runipsys_half_ok' : 'standard_ok';
+        lzRatio >= 3.0 ? 'impossible' : lzRatio > 2.0 ? 'hotrunner_half_ok' : 'standard_ok';
       lzStatusLabel = `Fretté (${rawClearanceMm.toFixed(2)} mm) — Glissement bloqué (L/Z = ${lzRatio.toFixed(2)})`;
       lzExplanation =
         'L’emmanchement serré (frettage) supprime tout jeu radial : étanchéité maximale au joint, mais la buse ne peut plus glisser et reprend 100 % de la flexion L/Z.';
@@ -311,7 +311,7 @@ export function evaluateLzBending(input: LzBendingInput): LzBendingResult {
       lzExplanation =
         'Le jeu radial intégré sous l’écrou absorbe le déplacement thermique latéral sans brider la buse en flexion.';
     } else {
-      lzStatus = lzRatio >= 3.0 ? 'impossible' : 'runipsys_half_ok';
+      lzStatus = lzRatio >= 3.0 ? 'impossible' : 'hotrunner_half_ok';
       lzStatusLabel = `Jeu insuffisant (${Math.abs(deltaBaseMm).toFixed(2)} > ${clearanceMm.toFixed(2)} mm)`;
       lzExplanation = `Augmentez le jeu radial à au moins ${recommendedMinClearanceMm.toFixed(2)} mm pour annuler le moment de flexion au joint.`;
     }
@@ -321,16 +321,16 @@ export function evaluateLzBending(input: LzBendingInput): LzBendingResult {
     lzExplanation =
       'Au-delà de L/Z = 3,0, la buse monobloc encaisse une flexion excessive : augmentez Z, réduisez L ou passez en buse 2 parties avec jeu et écrou d’assemblage.';
   } else if (lzRatio > 2.0) {
-    if (input.assemblyMode === 'runipsys_half') {
-      lzStatus = 'runipsys_half_ok';
-      lzStatusLabel = 'OK RUNIPSYS Demi-Dilatation (2 < L/Z < 3)';
+    if (input.assemblyMode === 'hotrunner_half') {
+      lzStatus = 'hotrunner_half_ok';
+      lzStatusLabel = 'OK HotRunner Demi-Dilatation (2 < L/Z < 3)';
       lzExplanation =
-        'Hors limite concurrente (> 2,0) mais validé par l’architecture RUNIPSYS : assemblage à mi-température (~125 °C) donnant une demi-contrainte à froid et à chaud en sens opposé.';
+        'Hors limite concurrente (> 2,0) mais validé par l’architecture HotRunner : assemblage à mi-température (~125 °C) donnant une demi-contrainte à froid et à chaud en sens opposé.';
     } else {
-      lzStatus = 'runipsys_half_ok';
+      lzStatus = 'hotrunner_half_ok';
       lzStatusLabel = 'Hors limite à froid (> 2,0) — Passer en Demi-Dilatation';
       lzExplanation =
-        'Les systèmes montés à froid sont limités à L/Z ≤ 2,0. Activez le mode RUNIPSYS demi-dilatation (~125 °C) pour valider jusqu’à L/Z < 3,0.';
+        'Les systèmes montés à froid sont limités à L/Z ≤ 2,0. Activez le mode HotRunner demi-dilatation (~125 °C) pour valider jusqu’à L/Z < 3,0.';
     }
   }
 
@@ -442,12 +442,12 @@ export function evaluateLzBending(input: LzBendingInput): LzBendingResult {
 
   const contactBearingPressureMPa = nowRes.forceN / (dContact * hContact);
 
-  // Comparison at hotRefTempC (RUNIPSYS peak vs Competitor cold-start)
-  const runipsysColdRes = solveAtTemp(
+  // Comparison at hotRefTempC (HotRunner peak vs Competitor cold-start)
+  const hotrunnerColdRes = solveAtTemp(
     input.coldRefTempC,
     Math.abs(applyClearance(deltaAtTemp(input.coldRefTempC, input.assemblyTempC)))
   );
-  const runipsysHotRes = solveAtTemp(
+  const hotrunnerHotRes = solveAtTemp(
     input.hotRefTempC,
     Math.abs(applyClearance(deltaAtTemp(input.hotRefTempC, input.assemblyTempC)))
   );
@@ -455,11 +455,11 @@ export function evaluateLzBending(input: LzBendingInput): LzBendingResult {
     input.hotRefTempC,
     Math.abs(competitorHotDeltaMm)
   );
-  const runipsysPeakStressMPa = Math.max(runipsysColdRes.sigMax, runipsysHotRes.sigMax);
+  const hotrunnerPeakStressMPa = Math.max(hotrunnerColdRes.sigMax, hotrunnerHotRes.sigMax);
   const competitorHotStressMPa = competitorHotRes.sigMax;
   const stressReductionPct =
     competitorHotStressMPa > 0.1
-      ? ((competitorHotStressMPa - runipsysPeakStressMPa) / competitorHotStressMPa) * 100
+      ? ((competitorHotStressMPa - hotrunnerPeakStressMPa) / competitorHotStressMPa) * 100
       : 0;
 
   // --- TWO-PART SEALING, SHRINK-FIT FRETTING & MELT LEAK PHYSICS (1200 bar @ 300-320 °C) ---
@@ -862,7 +862,7 @@ export function evaluateLzBending(input: LzBendingInput): LzBendingResult {
     headAngleDeg,
     utilizationPct,
     actualSafetyFactor,
-    runipsysPeakStressMPa,
+    hotrunnerPeakStressMPa,
     competitorHotStressMPa,
     stressReductionPct,
     clearanceMm: isTwoPart ? rawClearanceMm : 0,

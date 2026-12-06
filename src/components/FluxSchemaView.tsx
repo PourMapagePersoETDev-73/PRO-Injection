@@ -43,10 +43,10 @@ import {
 import type { OpsProjectCard, OpsWorkspaceState } from '../types/app';
 import { exportFluxSchemaToPptx } from '../utils/exportFluxPptx';
 
-const STORAGE_KEY_FLUX_NODES = 'runipsys_flux_schema_nodes_v2';
-const STORAGE_KEY_ENTERPRISE_INPUT = 'runipsys_enterprise_twin_v2';
-const STORAGE_KEY_FLUX_TEXTS = 'runipsys_flux_custom_texts_v1';
-const STORAGE_KEY_FLUX_LOOPS = 'runipsys_flux_loops_v1';
+const STORAGE_KEY_FLUX_NODES = 'hotrunner_flux_schema_nodes_v2';
+const STORAGE_KEY_ENTERPRISE_INPUT = 'hotrunner_enterprise_twin_v2';
+const STORAGE_KEY_FLUX_TEXTS = 'hotrunner_flux_custom_texts_v1';
+const STORAGE_KEY_FLUX_LOOPS = 'hotrunner_flux_loops_v1';
 
 const STAGE_HEADERS = [
   '1. Commande',
@@ -1300,7 +1300,7 @@ export function FluxSchemaView({
                 />
               </div>
               <div>
-                <label className="block font-bold text-slate-700 mb-0.5">Flèche RUNIPSYS ↔ Mouliste</label>
+                <label className="block font-bold text-slate-700 mb-0.5">Flèche HotRunner ↔ Mouliste</label>
                 <div className="grid grid-cols-2 gap-1">
                   <input
                     type="text"
@@ -1350,7 +1350,7 @@ export function FluxSchemaView({
             viewBox="0 0 1380 524"
             className="min-w-[1100px] w-full h-auto select-none"
             role="img"
-            aria-label="Dessin isométrique du flux global RUNIPSYS : Fournisseurs Chinois et Européens, Transport, RUNIPSYS, Mouliste et Usine Plastique Injection TIER 1"
+            aria-label="Dessin isométrique du flux global HotRunner : Fournisseurs Chinois et Européens, Transport, HotRunner, Mouliste et Usine Plastique Injection TIER 1"
           >
             <defs>
               <linearGradient id="isoTopPhysical" x1="0" y1="0" x2="1" y2="0">
@@ -1484,7 +1484,7 @@ export function FluxSchemaView({
               })()}
             </g>
 
-            {/* TRANSPORT ROUTE EUROPE -> RUNIPSYS */}
+            {/* TRANSPORT ROUTE EUROPE -> HOTRUNNER */}
             <g>
               <polygon points="274,344 358,310 442,344 358,378" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.1" />
               <polygon points="318,338 366,316 382,323 334,345" fill="#FFFFFF" stroke="#475569" strokeWidth="1" />
@@ -1505,7 +1505,7 @@ export function FluxSchemaView({
               strokeWidth="1"
             />
 
-            {/* CONVERGENCE ARROWS INTO RUNIPSYS CENTER (CLEAN NON-OVERLAPPING LABELS) */}
+            {/* CONVERGENCE ARROWS INTO HOTRUNNER CENTER (CLEAN NON-OVERLAPPING LABELS) */}
             <path
               d="M 462 168 L 542 228 L 535 235 L 556 238 L 549 218 L 544 224 L 466 164 Z"
               fill="#F97316"
@@ -1527,7 +1527,7 @@ export function FluxSchemaView({
               Flux EU ({100 - enterpriseInput.chinaSharePct}%)
             </text>
 
-            {/* CENTER HERO: ENTREPRISE RUNIPSYS (BE FR/CN + SUZHOU + LANCEMENT FR/PT) */}
+            {/* CENTER HERO: ENTREPRISE HOTRUNNER (BE FR/CN + SUZHOU + LANCEMENT FR/PT) */}
             <g onClick={() => onNavigateHubTab('board')} className="cursor-pointer">
               <polygon
                 points="558,258 672,200 786,258 672,318"
@@ -1579,7 +1579,7 @@ export function FluxSchemaView({
               })()}
             </g>
 
-            {/* BIDIRECTIONAL ARROW RUNIPSYS <-> MOULISTE */}
+            {/* BIDIRECTIONAL ARROW HOTRUNNER <-> MOULISTE */}
             <g>
               <path
                 d="M 796 258 L 814 244 L 814 253 L 838 253 L 838 244 L 856 258 L 838 272 L 838 263 L 814 263 L 814 272 Z"

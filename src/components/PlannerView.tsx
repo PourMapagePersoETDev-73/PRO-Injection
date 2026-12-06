@@ -117,7 +117,7 @@ export function PlannerView({
     const payload: PlannerTask = {
       id: editingTask ? editingTask.id : `task-${Date.now()}`,
       title: title.trim(),
-      clientOrProject: clientOrProject.trim() || 'Projet interne RUNIPSYS',
+      clientOrProject: clientOrProject.trim() || 'Projet interne HotRunner',
       phase,
       status,
       priority,

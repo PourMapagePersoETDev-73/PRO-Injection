@@ -12,7 +12,7 @@ export interface HeaterBandSpec {
   isNew2020?: boolean;
 }
 
-/** Catalogue colliers Zoppas Acier Buse B Ø37 mm (CR Runipsys Déc 2020, pages 4 & 36–37) */
+/** Catalogue colliers Zoppas Acier Buse B Ø37 mm (CR HotRunner Déc 2020, pages 4 & 36–37) */
 export const ZOPPAS_B37_BANDS: HeaterBandSpec[] = [
   {
     id: 'cc50',
@@ -929,7 +929,7 @@ export const REPEATABILITY_SERIES: RepeatabilitySeries[] = [
   },
 ];
 
-/** Historique parc RUNIPSYS 1 an / 4 ans / 10 ans issu de ResumeCB_629eb6d5.pdf */
+/** Historique parc HotRunner 1 an / 4 ans / 10 ans issu de ResumeCB_629eb6d5.pdf */
 export interface ParcHorizonSummary {
   id: '1y' | '4y' | '10y' | '2019_b';
   label: string;

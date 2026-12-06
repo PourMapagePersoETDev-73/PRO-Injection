@@ -164,7 +164,7 @@ export function TubeBendingView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `runipsys_flexion_Dext${dExtMm}_Dint${dIntMm}_L${lengthMm}.csv`;
+    a.download = `hotrunner_flexion_Dext${dExtMm}_Dint${dIntMm}_L${lengthMm}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };

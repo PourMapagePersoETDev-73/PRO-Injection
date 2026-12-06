@@ -119,8 +119,8 @@ export function NozzleOptimizedProtocolTab({
       const L = std.bodyLengthColdMm;
       const massKg = computeNozzleSteelMassKg(L);
 
-      const legacyOpt = optimizeNozzleBandLayout(L, 'legacy_std', setpointC, 'runipsys_20', supplier, false, true);
-      const optLayout = optimizeNozzleBandLayout(L, 'direction_final', setpointC, 'runipsys_20', supplier, false, true);
+      const legacyOpt = optimizeNozzleBandLayout(L, 'legacy_std', setpointC, 'hotrunner_20', supplier, false, true);
+      const optLayout = optimizeNozzleBandLayout(L, 'direction_final', setpointC, 'hotrunner_20', supplier, false, true);
 
       const simLegacy = simulateNozzleThermalBench({
         bodyLengthMm: L,
@@ -128,7 +128,7 @@ export function NozzleOptimizedProtocolTab({
         moldTempC: 20,
         heatingMode: 'multizone',
         supplier,
-        toleranceProfile: 'runipsys_20',
+        toleranceProfile: 'hotrunner_20',
         rulePolicy: 'legacy_std',
         tipFamily: 'EASYTIP',
         bands: legacyOpt.bands,
@@ -150,7 +150,7 @@ export function NozzleOptimizedProtocolTab({
         moldTempC: 20,
         heatingMode: 'multizone',
         supplier,
-        toleranceProfile: 'runipsys_20',
+        toleranceProfile: 'hotrunner_20',
         rulePolicy: 'direction_final',
         tipFamily: 'EASYTIP',
         bands: optLayout.bands,
@@ -172,7 +172,7 @@ export function NozzleOptimizedProtocolTab({
         moldTempC: 20,
         heatingMode: 'monozone',
         supplier,
-        toleranceProfile: 'runipsys_20',
+        toleranceProfile: 'hotrunner_20',
         rulePolicy: 'legacy_std',
         tipFamily: 'EASYTIP',
         bands: [{ heightMm: 50, thcPosPct: 40 }],
@@ -195,7 +195,7 @@ export function NozzleOptimizedProtocolTab({
         moldTempC: 20,
         heatingMode: 'monozone',
         supplier,
-        toleranceProfile: 'runipsys_20',
+        toleranceProfile: 'hotrunner_20',
         rulePolicy: 'legacy_std',
         tipFamily: 'EASYTIP',
         bands: [{ heightMm: 50, thcPosPct: 40 }],

@@ -35,10 +35,10 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: base,
-          name: 'RUNIPSYS Apps',
-          short_name: 'RUNIPSYS',
+          name: 'HotRunner Apps',
+          short_name: 'HotRunner',
           description:
-            "Suite d'ingénierie plasturgie RUNIPSYS V1.3 : Conception & 3D, Calculs RDM, Méthodologie & Flux (Kraljic, ANOVA, APS, BPM) et Usine 4.0.",
+            "Suite d'ingénierie plasturgie HotRunner V1.3 : Conception & 3D, Calculs RDM, Méthodologie & Flux (Kraljic, ANOVA, APS, BPM) et Usine 4.0.",
           theme_color: '#0f172a',
           background_color: '#f5f6f8',
           display: 'standalone',

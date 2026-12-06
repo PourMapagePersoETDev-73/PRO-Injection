@@ -1,9 +1,9 @@
-import runipsysBimaterialImg from '../assets/images/runipsys_bimaterial_realiste_1795809541841.jpg';
-import runipsysLateralImg from '../assets/images/runipsys_lateral_fixed_1796202419622.jpg';
-import runipsysModulflowImg from '../assets/images/runipsys_modulflow_realiste_1795809538585.jpg';
-import runipsysOptimaxImg from '../assets/images/runipsys_optimax_realiste_1795809539606.jpg';
-import runipsysRunflowImg from '../assets/images/runipsys_runflow_realiste_1795810816865.jpg';
-import runipsysStepflowImg from '../assets/images/runipsys_stepflow_realiste_1795809539909.jpg';
+import hotrunnerBimaterialImg from '../assets/images/hotrunner_bimaterial_realiste_1795809541841.jpg';
+import hotrunnerLateralImg from '../assets/images/hotrunner_lateral_fixed_1796202419622.jpg';
+import hotrunnerModulflowImg from '../assets/images/hotrunner_modulflow_realiste_1795809538585.jpg';
+import hotrunnerOptimaxImg from '../assets/images/hotrunner_optimax_realiste_1795809539606.jpg';
+import hotrunnerRunflowImg from '../assets/images/hotrunner_runflow_realiste_1795810816865.jpg';
+import hotrunnerStepflowImg from '../assets/images/hotrunner_stepflow_realiste_1795809539909.jpg';
 import type { EnergyKey, NozzleClass, NozzleLetter, RegulationKey, ViscosityLevel } from '../types/app';
 import { assetUrl } from '../utils/assetUrl';
 
@@ -404,38 +404,8 @@ export interface ProductFamilySpec {
   plateSummary: string;
   plateVariants: PlateVariantSpec[];
   compatibilityRows: FamilyCompatibilityRow[];
-  datasheetUrl?: string;
-  solutionUrl?: string;
   highlights: string[];
 }
-
-export interface RunipsysLinkItem {
-  label: string;
-  url: string;
-}
-
-export const RUNIPSYS_GLOBAL_LINKS: RunipsysLinkItem[] = [
-  {
-    label: 'Datasheet Valve-Gate V2.0',
-    url: 'https://runipsys.com/wp-content/uploads/2024/03/Datasheet_Valve-Gate_V2.0_compressed.pdf',
-  },
-  {
-    label: 'Nozzle Heater',
-    url: 'https://runipsys.com/solutions/nozzle-heater/',
-  },
-  {
-    label: 'Flow Driver',
-    url: 'https://runipsys.com/solutions/flow-driver/',
-  },
-  {
-    label: 'Colorex',
-    url: 'https://runipsys.com/solutions/colorex/',
-  },
-  {
-    label: 'Technical Materials',
-    url: 'https://runipsys.com/solutions/technical-materials/',
-  },
-];
 
 export const PRODUCT_FAMILIES: ProductFamilySpec[] = [
   {
@@ -451,8 +421,8 @@ export const PRODUCT_FAMILIES: ProductFamilySpec[] = [
     supportedNozzles: ['A', 'B', 'C', 'D'],
     gateStyle: 'Pointeau obturé ou buse ouverte Plug & Play',
     maxPressureBar: 160,
-    imageUrl: assetUrl('/assets/runipsys/optimax.png'),
-    realisticImageUrl: runipsysOptimaxImg,
+    imageUrl: assetUrl('/assets/hotrunner/optimax.png'),
+    realisticImageUrl: hotrunnerOptimaxImg,
     plateSummary: 'Plaques 125 mm · Distributeur 52 mm',
     plateVariants: [
       {
@@ -498,8 +468,6 @@ export const PRODUCT_FAMILIES: ProductFamilySpec[] = [
       { feature: 'Seuil Progressif (Flow Control)', status: 'Compatible Buse B', detail: 'Seuil Ø 4 mm / Aspect Ø 5,9 mm' },
       { feature: 'Boîtier électrique & câblage', status: 'Intégré d’usine', detail: 'Pré-câblé, testé et prêt à bridage sur plaque' },
     ],
-    datasheetUrl:
-      'https://runipsys.com/wp-content/uploads/2024/03/Datasheet_Optimax_V2.0_compressed.pdf',
     highlights: [
       'Épaisseur standardisée 125 mm Plug & Play (v3.1 Easy O Flow)',
       'Vérins déportés 162,5 mm (100 bar) / 190,5 mm (50 bar) sans refroidissement',
@@ -519,8 +487,8 @@ export const PRODUCT_FAMILIES: ProductFamilySpec[] = [
     supportedNozzles: ['B', 'C', 'D'],
     gateStyle: 'Architecture compacte multi-empreintes',
     maxPressureBar: 160,
-    imageUrl: assetUrl('/assets/runipsys/modulflow.png'),
-    realisticImageUrl: runipsysModulflowImg,
+    imageUrl: assetUrl('/assets/hotrunner/modulflow.png'),
+    realisticImageUrl: hotrunnerModulflowImg,
     plateSummary: 'Plaques 105–150 mm · Distributeur 34/52 mm',
     plateVariants: [
       {
@@ -600,8 +568,6 @@ export const PRODUCT_FAMILIES: ProductFamilySpec[] = [
       { feature: 'Seuil Progressif', status: 'Compatible Buse B', detail: 'Réglage individuel de course pointeau' },
       { feature: 'Encombrement plaques', status: '105 à 150 mm', detail: 'Manifold 34 mm (Cl.2) ou 52 mm (Cl.1)' },
     ],
-    datasheetUrl:
-      'https://runipsys.com/wp-content/uploads/2024/03/Datasheet_Modulflow_V2.0_compressed.pdf',
     highlights: [
       'Encombrement réduit 105–140 mm (obturation) & 70 mm Easy C Flow (buse ouverte)',
       'Distribution équilibrée pour moules multi-empreintes (entraxes 60–110 mm)',
@@ -621,8 +587,8 @@ export const PRODUCT_FAMILIES: ProductFamilySpec[] = [
     supportedNozzles: ['A', 'B', 'C', 'D'],
     gateStyle: 'Valve (RHC40) & Open Gate monolithique Plug & Play',
     maxPressureBar: 60,
-    imageUrl: assetUrl('/assets/runipsys/runflow.png'),
-    realisticImageUrl: runipsysRunflowImg,
+    imageUrl: assetUrl('/assets/hotrunner/runflow.png'),
+    realisticImageUrl: hotrunnerRunflowImg,
     plateSummary: 'Monolithique RF08–RF22 · 125–195 mm',
     plateVariants: [
       {
@@ -699,8 +665,8 @@ export const PRODUCT_FAMILIES: ProductFamilySpec[] = [
     supportedNozzles: ['A', 'B', 'C'],
     gateStyle: 'Automatic Transfer Nozzle & Valve Gate',
     maxPressureBar: 160,
-    imageUrl: assetUrl('/assets/runipsys/stepflow.png'),
-    realisticImageUrl: runipsysStepflowImg,
+    imageUrl: assetUrl('/assets/hotrunner/stepflow.png'),
+    realisticImageUrl: hotrunnerStepflowImg,
     plateSummary: 'Étage 132–300 mm · Transfert Ø47/57',
     plateVariants: [
       {
@@ -758,10 +724,8 @@ export const PRODUCT_FAMILIES: ProductFamilySpec[] = [
       { feature: 'Buse de transfert automatique', status: 'Ø 47 / Ø 57 mm', detail: 'Ø 47 mm (Monozone) · Ø 57 mm (Multizone)' },
       { feature: 'Flow Driver (base Modulflow)', status: 'Compatible (+20 mm)', detail: 'Étage 280 mm std · 300 mm avec Flow Driver' },
       { feature: 'Bloc électrovanne hydraulique', status: 'Intégré', detail: 'Filtre, indicateur LED, régulateur & manomètre' },
-      { feature: 'Colorex inter-plans', status: 'Sur étude rhéologie', detail: 'Contacter le département rhéologie RUNIPSYS' },
+      { feature: 'Colorex inter-plans', status: 'Sur étude rhéologie', detail: 'Contacter le département rhéologie HotRunner' },
     ],
-    datasheetUrl:
-      'https://runipsys.com/wp-content/uploads/2024/03/Datasheet_Stepflow_V2.0_compressed.pdf',
     highlights: [
       '4 hauteurs d’étage disponibles (132 / 210 / 250 / 280–300 mm)',
       'Buse de transfert automatique Ø 47 mm ou Ø 57 mm',
@@ -781,8 +745,8 @@ export const PRODUCT_FAMILIES: ProductFamilySpec[] = [
     supportedNozzles: ['C', 'D'],
     gateStyle: 'Injection latérale radiale / angulaire',
     maxPressureBar: 80,
-    imageUrl: assetUrl('/assets/runipsys/lateral_nozzle.png'),
-    realisticImageUrl: runipsysLateralImg,
+    imageUrl: assetUrl('/assets/hotrunner/lateral_nozzle.png'),
+    realisticImageUrl: hotrunnerLateralImg,
     plateSummary: 'Angles 45°/60°/90° · Plaques 125/140 mm',
     plateVariants: [
       {
@@ -818,8 +782,6 @@ export const PRODUCT_FAMILIES: ProductFamilySpec[] = [
       { feature: 'Colorex', status: 'Non disponible', detail: 'Architecture latérale optimisée faible volume mort' },
       { feature: 'Transfert radial / entraxes', status: 'Ø 47 / Ø 57 mm', detail: 'Adaptée aux corps cylindriques, seringues, bouchons' },
     ],
-    solutionUrl: 'https://runipsys.com/solutions/lateral-nozzle/',
-    datasheetUrl: 'https://runipsys.com/2023/12/01/lateral-nozzle/',
     highlights: [
       'Angles 45°, 60° et 90° avec pointes interchangeables',
       'Montage sans démontage complet du bloc chaud',
@@ -839,8 +801,8 @@ export const PRODUCT_FAMILIES: ProductFamilySpec[] = [
     supportedNozzles: ['A', 'B', 'C', 'D'],
     gateStyle: 'Double circuit indépendant / Séquentiel',
     maxPressureBar: 160,
-    imageUrl: assetUrl('/assets/runipsys/bi_material.png'),
-    realisticImageUrl: runipsysBimaterialImg,
+    imageUrl: assetUrl('/assets/hotrunner/bi_material.png'),
+    realisticImageUrl: hotrunnerBimaterialImg,
     plateSummary: 'Double circuit · Plaques 105–150 mm',
     plateVariants: [
       {
@@ -878,7 +840,6 @@ export const PRODUCT_FAMILIES: ProductFamilySpec[] = [
       { feature: 'Colorex', status: 'Possible sur Circuit 1', detail: 'Changement couleur rapide hors circuit Canalflow' },
       { feature: 'Coffrets électriques séparés', status: 'Double connectique', detail: 'Isolation thermique et zones de régulation dédiées' },
     ],
-    solutionUrl: 'https://runipsys.com/solutions/multi-material/',
     highlights: [
       'Combinaison Optimax + Modulflow / Canalflow',
       'Isolation thermique entre résine rigide et élastomère',
