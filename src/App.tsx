@@ -14,16 +14,20 @@ import { InteractiveProductView } from './components/InteractiveProductView';
 import { LauncherView } from './components/LauncherView';
 import { Modeler3DView } from './components/Modeler3DView';
 import { MyRolePerimeterView } from './components/MyRolePerimeterView';
-import { OperationsHubView } from './components/OperationsHubView';
+import { OperationsHubView, type HubTab } from './components/OperationsHubView';
 import { PlannerView } from './components/PlannerView';
 import { ThermoBarView } from './components/thermobar/ThermoBarView';
 import { TorqueCalcView } from './components/calculators/TorqueCalcView';
 import { TubeBendingView } from './components/calculators/TubeBendingView';
 import { LzBendingSimView } from './components/calculators/LzBendingSimView';
-import { NozzleHeatingBenchView } from './components/calculators/NozzleHeatingBenchView';
+import {
+  NozzleHeatingBenchView,
+  type BenchTabId,
+} from './components/calculators/NozzleHeatingBenchView';
 import { SafetyStockView } from './components/calculators/SafetyStockView';
 import { MethodologyView } from './components/MethodologyView';
 import { TopNav } from './components/TopNav';
+import type { DeepSearchTarget } from './utils/globalSearchIndex';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import {
   checkAndApplyAppUpdate,
@@ -173,6 +177,17 @@ export default function App() {
     lengthMm?: number;
   } | null>(null);
   const [companyInitialTab, setCompanyInitialTab] = useState<CompanyTabId>('energy');
+  const [companyTabNonce, setCompanyTabNonce] = useState(0);
+  const [benchInitialTab, setBenchInitialTab] = useState<BenchTabId>('bench');
+  const [benchTabNonce, setBenchTabNonce] = useState(0);
+  const [opsInitialTab, setOpsInitialTab] = useState<HubTab>('board');
+  const [opsTabNonce, setOpsTabNonce] = useState(0);
+  const [methodologyInitialNav, setMethodologyInitialNav] = useState<{
+    tab?: 'flow' | 'library';
+    conceptId?: string;
+    scenarioId?: string;
+    nonce?: number;
+  }>({});
 
   // Add/Edit app modal state
   const [addModalOpen, setAddModalOpen] = useState(false);
@@ -290,6 +305,27 @@ export default function App() {
       return;
     }
     navigateTo('custom-app', app.id, false);
+  };
+
+  const handleDeepNavigate = (target: DeepSearchTarget) => {
+    if (target.route === 'methodology') {
+      setMethodologyInitialNav({
+        tab: target.methodologyTab,
+        conceptId: target.conceptId,
+        scenarioId: target.scenarioId,
+        nonce: Date.now() + Math.random(),
+      });
+    } else if (target.route === 'nozzle-heating-bench' && target.benchTab) {
+      setBenchInitialTab(target.benchTab);
+      setBenchTabNonce((n) => n + 1);
+    } else if (target.route === 'operations' && target.opsTab) {
+      setOpsInitialTab(target.opsTab);
+      setOpsTabNonce((n) => n + 1);
+    } else if (target.route === 'company' && target.companyTab) {
+      setCompanyInitialTab(target.companyTab);
+      setCompanyTabNonce((n) => n + 1);
+    }
+    navigateTo(target.route, null, false);
   };
 
   const handleSaveApp = (saved: LauncherAppItem) => {
@@ -435,6 +471,7 @@ export default function App() {
           apps={apps}
           onNavigate={(route) => navigateTo(route, null, false)}
           onLaunchApp={handleLaunchApp}
+          onDeepNavigate={handleDeepNavigate}
           onOpenAddApp={() => {
             setEditingApp(null);
             setAddModalOpen(true);
@@ -478,9 +515,13 @@ export default function App() {
             dilatationRecords={dilatationRecords}
             tasks={tasks}
             onLaunchApp={handleLaunchApp}
+            onDeepNavigate={handleDeepNavigate}
             onOpenMethodology={() => navigateTo('methodology', null, false)}
             onOpenCompany={(tab) => {
-              if (tab) setCompanyInitialTab(tab);
+              if (tab) {
+                setCompanyInitialTab(tab);
+                setCompanyTabNonce((n) => n + 1);
+              }
               navigateTo('company', null, false);
             }}
             onOpenNozzleBench={() => navigateTo('nozzle-heating-bench', null, false)}
@@ -586,6 +627,8 @@ export default function App() {
 
         {activeRoute === 'nozzle-heating-bench' && (
           <NozzleHeatingBenchView
+            initialTab={benchInitialTab}
+            tabNonce={benchTabNonce}
             onSendToDilatation={(tempFinalC, lengthMm, label) => {
               setDilatationPreset({ tempFinalC, lengthMm, label });
               navigateTo('dilatation');
@@ -614,6 +657,8 @@ export default function App() {
 
         {activeRoute === 'operations' && (
           <OperationsHubView
+            initialTab={opsInitialTab}
+            tabNonce={opsTabNonce}
             state={opsState}
             studies={studies}
             onChangeState={setOpsState}
@@ -632,6 +677,7 @@ export default function App() {
 
         {activeRoute === 'methodology' && (
           <MethodologyView
+            initialNav={methodologyInitialNav}
             onNavigate={(route) => navigateTo(route, null, false)}
           />
         )}
@@ -639,6 +685,7 @@ export default function App() {
         {activeRoute === 'company' && (
           <CompanyAndEnergyView
             initialTab={companyInitialTab}
+            tabNonce={companyTabNonce}
             onOpenInteractiveProduct={() => navigateTo('interactive-product')}
             onOpenDilatation={() => navigateTo('dilatation')}
           />

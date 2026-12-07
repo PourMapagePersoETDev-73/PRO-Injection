@@ -1,17 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, ChevronDown, Plus, RefreshCw, Search, X } from 'lucide-react';
+import { ArrowRight, ChevronDown, Compass, Plus, RefreshCw, Search, X } from 'lucide-react';
 import { APP_POLE_GROUPS, getPoleForRoute, type AppPoleId } from '../data/appDomains';
 import { APP_BUILD_DATE, APP_VERSION } from '../utils/appUpdate';
+import {
+  searchGlobalCatalog,
+  type DeepSearchEntry,
+  type DeepSearchTarget,
+} from '../utils/globalSearchIndex';
 import type { BuiltinRouteId, LauncherAppItem } from '../types/app';
 import { AppIcon } from './AppIcon';
 import { HotRunnerLogo } from './HotRunnerLogo';
-import { getSearchKeywordsForApp } from './ModuleCardPreview';
 
 interface TopNavProps {
   activeRoute: BuiltinRouteId;
   apps: LauncherAppItem[];
   onNavigate: (route: BuiltinRouteId) => void;
   onLaunchApp: (app: LauncherAppItem) => void;
+  onDeepNavigate: (target: DeepSearchTarget) => void;
   onOpenAddApp: () => void;
   onCheckUpdate: () => void;
   isCheckingUpdate: boolean;
@@ -23,6 +28,7 @@ export function TopNav({
   apps,
   onNavigate,
   onLaunchApp,
+  onDeepNavigate,
   onOpenAddApp,
   onCheckUpdate,
   isCheckingUpdate,
@@ -35,12 +41,12 @@ export function TopNav({
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const activePole = getPoleForRoute(activeRoute);
+  const isSearching = quickQuery.trim().length > 0;
 
-  const quickResults = useMemo(() => {
-    const q = quickQuery.trim().toLowerCase();
-    if (!q) return apps;
-    return apps.filter((app) => getSearchKeywordsForApp(app).includes(q));
-  }, [apps, quickQuery]);
+  const { matchedApps, matchedDeepEntries } = useMemo(
+    () => searchGlobalCatalog(apps, quickQuery),
+    [apps, quickQuery]
+  );
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -85,6 +91,12 @@ export function TopNav({
     setSearchOpen(false);
     setQuickQuery('');
     onLaunchApp(app);
+  };
+
+  const handleSelectDeepEntry = (entry: DeepSearchEntry) => {
+    setSearchOpen(false);
+    setQuickQuery('');
+    onDeepNavigate(entry.target);
   };
 
   return (
@@ -297,15 +309,21 @@ export function TopNav({
                 value={quickQuery}
                 onChange={(e) => setQuickQuery(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && quickResults.length > 0) {
-                    handleSelectQuickApp(quickResults[0]);
+                  if (e.key === 'Enter') {
+                    if (isSearching && matchedDeepEntries.length > 0) {
+                      handleSelectDeepEntry(matchedDeepEntries[0]);
+                    } else if (matchedApps.length > 0) {
+                      handleSelectQuickApp(matchedApps[0].app);
+                    }
                   }
                 }}
-                placeholder="Rechercher un module (buse, frettage, ANOVA, Kraljic, couple M36, stock, 3D...)"
+                placeholder="Rechercher partout (Taguchi, Bête à cornes, Cpk, W/kg, frettage, 1.2344, Super NTJ...)"
                 className="flex-1 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none"
               />
               <span className="text-[11px] font-mono font-bold text-slate-500 tabular-nums shrink-0">
-                {quickResults.length} / {apps.length} modules
+                {isSearching
+                  ? `${matchedDeepEntries.length} accès · ${matchedApps.length} mod.`
+                  : `${apps.length} modules`}
               </span>
               <button
                 type="button"
@@ -317,38 +335,109 @@ export function TopNav({
               </button>
             </div>
 
-            <div className="max-h-[60vh] overflow-y-auto divide-y divide-slate-100">
-              {quickResults.length === 0 ? (
+            <div className="max-h-[65vh] overflow-y-auto divide-y divide-slate-100">
+              {isSearching && matchedDeepEntries.length === 0 && matchedApps.length === 0 ? (
                 <div className="p-8 text-center text-xs font-medium text-slate-600">
-                  Aucun module trouvé pour « {quickQuery} ».
+                  Aucun résultat trouvé dans les modules, méthodes, matériaux ou onglets pour « {quickQuery} ».
                 </div>
               ) : (
-                quickResults.map((app) => (
-                  <button
-                    key={`qs-${app.id}`}
-                    type="button"
-                    onClick={() => handleSelectQuickApp(app)}
-                    className="w-full px-4 py-3 text-left hover:bg-sky-50/70 transition-colors flex items-center justify-between gap-3 cursor-pointer"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className="w-9 h-9 rounded-lg flex items-center justify-center text-white shrink-0"
-                        style={{ backgroundColor: app.accentColor }}
-                      >
-                        <AppIcon name={app.icon} className="w-4.5 h-4.5" />
+                <>
+                  {isSearching && matchedDeepEntries.length > 0 && (
+                    <div className="bg-slate-50/70">
+                      <div className="px-4 py-2 bg-slate-100/90 border-b border-slate-200 flex items-center justify-between">
+                        <span className="text-[11px] font-extrabold text-slate-700 flex items-center gap-1.5">
+                          <Compass className="w-3.5 h-3.5 text-sky-700" />
+                          Accès directs (concepts, scénarios, onglets, matériaux)
+                        </span>
+                        <span className="text-[10px] font-mono font-bold text-slate-500 tabular-nums">
+                          {matchedDeepEntries.length > 12
+                            ? `Top 12 / ${matchedDeepEntries.length}`
+                            : matchedDeepEntries.length}
+                        </span>
                       </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-extrabold text-slate-950 truncate">
-                          {app.title}
-                        </p>
-                        <p className="text-[11px] text-slate-600 truncate">{app.subtitle}</p>
+                      <div className="divide-y divide-slate-200/70">
+                        {matchedDeepEntries.slice(0, 12).map((entry) => (
+                          <button
+                            key={entry.id}
+                            type="button"
+                            onClick={() => handleSelectDeepEntry(entry)}
+                            className="w-full px-4 py-2.5 text-left hover:bg-sky-50 transition-colors flex items-center justify-between gap-3 cursor-pointer"
+                          >
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className="px-1.5 py-0.5 text-[10px] font-extrabold text-white rounded-md shrink-0"
+                                  style={{ backgroundColor: entry.accentColor }}
+                                >
+                                  {entry.badge}
+                                </span>
+                                <p className="text-xs font-extrabold text-slate-950 truncate">
+                                  {entry.title}
+                                </p>
+                              </div>
+                              <p className="text-[11px] text-slate-600 truncate">
+                                {entry.subtitle}
+                              </p>
+                            </div>
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 shrink-0">
+                              Aller <ArrowRight className="w-3.5 h-3.5" />
+                            </span>
+                          </button>
+                        ))}
                       </div>
                     </div>
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 shrink-0">
-                      Ouvrir <ArrowRight className="w-3.5 h-3.5" />
-                    </span>
-                  </button>
-                ))
+                  )}
+
+                  {matchedApps.length > 0 && (
+                    <div>
+                      {isSearching && (
+                        <div className="px-4 py-2 bg-slate-100/90 border-b border-slate-200 flex items-center justify-between">
+                          <span className="text-[11px] font-extrabold text-slate-700">
+                            Modules correspondants
+                          </span>
+                          <span className="text-[10px] font-mono font-bold text-slate-500 tabular-nums">
+                            {matchedApps.length}
+                          </span>
+                        </div>
+                      )}
+                      <div className="divide-y divide-slate-100">
+                        {matchedApps.map(({ app, matchedHints }) => (
+                          <button
+                            key={`qs-${app.id}`}
+                            type="button"
+                            onClick={() => handleSelectQuickApp(app)}
+                            className="w-full px-4 py-3 text-left hover:bg-sky-50/70 transition-colors flex items-center justify-between gap-3 cursor-pointer"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div
+                                className="w-9 h-9 rounded-lg flex items-center justify-center text-white shrink-0"
+                                style={{ backgroundColor: app.accentColor }}
+                              >
+                                <AppIcon name={app.icon} className="w-4.5 h-4.5" />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-xs font-extrabold text-slate-950 truncate">
+                                  {app.title}
+                                </p>
+                                <p className="text-[11px] text-slate-600 truncate">
+                                  {app.subtitle}
+                                </p>
+                                {isSearching && matchedHints.length > 0 && (
+                                  <p className="text-[10px] font-semibold text-sky-700 truncate mt-0.5">
+                                    Inclut : {matchedHints.join(' · ')}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 shrink-0">
+                              Ouvrir <ArrowRight className="w-3.5 h-3.5" />
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>

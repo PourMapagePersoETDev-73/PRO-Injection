@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -21,10 +21,17 @@ import {
   type MethodologyConcept,
 } from '../data/methodologyData';
 import type { BuiltinRouteId } from '../types/app';
+import { matchesAllTokens, tokenizeSearchQuery } from '../utils/globalSearchIndex';
 import { MethodologyVisual } from './MethodologyVisuals';
 
 interface MethodologyViewProps {
   onNavigate?: (route: BuiltinRouteId) => void;
+  initialNav?: {
+    tab?: 'flow' | 'library';
+    conceptId?: string;
+    scenarioId?: string;
+    nonce?: number;
+  };
 }
 
 type MethodologyTab = 'flow' | 'library';
@@ -61,12 +68,17 @@ function normalizeText(input: string): string {
     .replace(/['’\-_/.,?!:;()]/g, ' ');
 }
 
-export function MethodologyView({ onNavigate }: MethodologyViewProps) {
-  const [activeTab, setActiveTab] = useState<MethodologyTab>('library');
+export function MethodologyView({ onNavigate, initialNav }: MethodologyViewProps) {
+  const [activeTab, setActiveTab] = useState<MethodologyTab>(initialNav?.tab ?? 'library');
 
   // Interactive Scenario Flow state
-  const [scenarioId, setScenarioId] = useState<string>(METHOD_SCENARIOS[0].id);
-  const [activeStepId, setActiveStepId] = useState<string>(METHOD_SCENARIOS[0].steps[0].id);
+  const [scenarioId, setScenarioId] = useState<string>(
+    initialNav?.scenarioId ?? METHOD_SCENARIOS[0].id
+  );
+  const [activeStepId, setActiveStepId] = useState<string>(() => {
+    const sc = METHOD_SCENARIOS.find((s) => s.id === initialNav?.scenarioId) ?? METHOD_SCENARIOS[0];
+    return sc.steps[0].id;
+  });
   const [expandAllSteps, setExpandAllSteps] = useState<boolean>(false);
   const [checkedChecklist, setCheckedChecklist] = useState<Record<string, boolean>>({});
   const [situationQuery, setSituationQuery] = useState<string>('');
@@ -75,8 +87,29 @@ export function MethodologyView({ onNavigate }: MethodologyViewProps) {
   // Concept Library state + navigation history
   const [categoryFilter, setCategoryFilter] = useState<'Tous' | MethodCategory>('Tous');
   const [conceptSearch, setConceptSearch] = useState<string>('');
-  const [focusedConceptId, setFocusedConceptId] = useState<string>('amdec');
+  const [focusedConceptId, setFocusedConceptId] = useState<string>(
+    initialNav?.conceptId ?? 'amdec'
+  );
   const [conceptHistory, setConceptHistory] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!initialNav) return;
+    if (initialNav.tab) {
+      setActiveTab(initialNav.tab);
+    }
+    if (initialNav.conceptId) {
+      setCategoryFilter('Tous');
+      setConceptSearch('');
+      setFocusedConceptId(initialNav.conceptId);
+    }
+    if (initialNav.scenarioId) {
+      const sc = METHOD_SCENARIOS.find((s) => s.id === initialNav.scenarioId);
+      setScenarioId(initialNav.scenarioId);
+      if (sc && sc.steps.length > 0) {
+        setActiveStepId(sc.steps[0].id);
+      }
+    }
+  }, [initialNav]);
 
   const activeScenario = useMemo(
     () => METHOD_SCENARIOS.find((s) => s.id === scenarioId) ?? METHOD_SCENARIOS[0],
@@ -222,14 +255,22 @@ export function MethodologyView({ onNavigate }: MethodologyViewProps) {
   };
 
   const filteredConcepts = useMemo(() => {
-    const q = normalizeText(conceptSearch.trim());
+    const tokens = tokenizeSearchQuery(conceptSearch);
     return METHODOLOGY_CONCEPTS.filter((c) => {
       if (categoryFilter !== 'Tous' && c.category !== categoryFilter) return false;
-      if (!q) return true;
+      if (tokens.length === 0) return true;
+      const pillarsText = (c.pillars ?? []).map((p) => `${p.title} ${p.detail}`).join(' ');
+      const guideText = c.implementationGuide
+        .map((st) => `${st.stepTitle} ${st.bullets.map((b) => `${b.lead} ${b.text}`).join(' ')}`)
+        .join(' ');
       const hay = normalizeText(
-        `${c.name} ${c.shortName} ${c.definition} ${c.whatIsItFor} ${c.tagline} ${c.industrialExample} ${c.standardRef ?? ''}`
+        `${c.name} ${c.shortName} ${c.category} ${c.standardRef ?? ''} ${c.tagline} ${c.definition} ${
+          c.whatIsItFor
+        } ${c.benefits.join(' ')} ${c.whenToUse} ${c.keyFormulaOrRule} ${pillarsText} ${guideText} ${
+          c.industrialExample
+        } ${c.pitfallToAvoid}`
       );
-      return hay.includes(q);
+      return matchesAllTokens(hay, tokens);
     });
   }, [categoryFilter, conceptSearch]);
 

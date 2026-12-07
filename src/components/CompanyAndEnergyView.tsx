@@ -19,6 +19,7 @@ export type CompanyTabId = 'energy' | 'group' | 'machines' | 'g4';
 
 interface CompanyAndEnergyViewProps {
   initialTab?: CompanyTabId;
+  tabNonce?: number;
   onOpenInteractiveProduct: () => void;
   onOpenDilatation: () => void;
 }
@@ -181,6 +182,7 @@ const G4_IMPROVEMENTS = [
 
 export function CompanyAndEnergyView({
   initialTab = 'energy',
+  tabNonce,
   onOpenInteractiveProduct,
   onOpenDilatation,
 }: CompanyAndEnergyViewProps) {
@@ -196,7 +198,7 @@ export function CompanyAndEnergyView({
 
   useEffect(() => {
     setActiveTab(initialTab);
-  }, [initialTab]);
+  }, [initialTab, tabNonce]);
 
   // Measured constants from HotRunner benchmark (15/12/2022, cycle 60s: 5s open / 55s closed, 950 bar)
   const HYD_KWH_PER_NOZZLE_24H = 1.16;

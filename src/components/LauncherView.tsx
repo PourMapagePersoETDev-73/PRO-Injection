@@ -3,6 +3,7 @@ import {
   ArrowRight,
   ChevronDown,
   ChevronRight,
+  Compass,
   Download,
   ExternalLink,
   Link2,
@@ -23,11 +24,12 @@ import type {
   SavedDilatationRecord,
   SavedProductStudy,
 } from '../types/app';
+import { searchGlobalCatalog, type DeepSearchTarget } from '../utils/globalSearchIndex';
 import { AppIcon } from './AppIcon';
 import type { CompanyTabId } from './CompanyAndEnergyView';
 import { GammeDetailModal } from './GammeDetailModal';
 import { HotRunnerLogo } from './HotRunnerLogo';
-import { ModuleCardPreview, getSearchKeywordsForApp } from './ModuleCardPreview';
+import { ModuleCardPreview } from './ModuleCardPreview';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface LauncherViewProps {
@@ -36,6 +38,7 @@ interface LauncherViewProps {
   dilatationRecords: SavedDilatationRecord[];
   tasks: PlannerTask[];
   onLaunchApp: (app: LauncherAppItem) => void;
+  onDeepNavigate?: (target: DeepSearchTarget) => void;
   onOpenMethodology: () => void;
   onOpenCompany: (tab?: CompanyTabId) => void;
   onOpenNozzleBench: () => void;
@@ -59,6 +62,7 @@ export function LauncherView({
   dilatationRecords,
   tasks,
   onLaunchApp,
+  onDeepNavigate,
   onOpenMethodology,
   onOpenCompany,
   onOpenNozzleBench,
@@ -81,20 +85,44 @@ export function LauncherView({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const catalogRef = useRef<HTMLElement>(null);
   const activeHeroProduct = PRODUCT_FAMILIES[heroProdIdx] ?? PRODUCT_FAMILIES[0];
+  const isSearching = search.trim().length > 0;
 
-  const filteredApps = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return apps
-      .filter((app) => {
-        const appPole = app.isBuiltin ? getPoleForRoute(app.builtinRoute) : 'custom';
-        if (poleFilter !== 'all' && appPole !== poleFilter) {
-          return false;
-        }
-        if (!q) return true;
-        return getSearchKeywordsForApp(app).includes(q);
-      })
-      .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
-  }, [apps, search, poleFilter]);
+  const globalSearchResult = useMemo(
+    () => searchGlobalCatalog(apps, search),
+    [apps, search]
+  );
+
+  const filteredMatches = useMemo(() => {
+    const byPole = globalSearchResult.matchedApps.filter(({ app }) => {
+      const appPole = app.isBuiltin ? getPoleForRoute(app.builtinRoute) : 'custom';
+      return poleFilter === 'all' || appPole === poleFilter;
+    });
+    if (!isSearching) {
+      return [...byPole].sort(
+        (a, b) => Number(Boolean(b.app.pinned)) - Number(Boolean(a.app.pinned))
+      );
+    }
+    return byPole;
+  }, [globalSearchResult.matchedApps, poleFilter, isSearching]);
+
+  const filteredApps = useMemo(
+    () => filteredMatches.map((m) => m.app),
+    [filteredMatches]
+  );
+
+  const hintsByAppId = useMemo(
+    () => new Map(filteredMatches.map((m) => [m.app.id, m.matchedHints])),
+    [filteredMatches]
+  );
+
+  const matchedDeepEntries = useMemo(() => {
+    if (!isSearching) return [];
+    if (poleFilter === 'all') return globalSearchResult.matchedDeepEntries;
+    if (poleFilter === 'custom') return [];
+    return globalSearchResult.matchedDeepEntries.filter(
+      (e) => getPoleForRoute(e.target.route) === poleFilter
+    );
+  }, [globalSearchResult.matchedDeepEntries, isSearching, poleFilter]);
 
   const customApps = useMemo(
     () => filteredApps.filter((a) => !a.isBuiltin),
@@ -186,6 +214,11 @@ export function LauncherView({
           <p className="text-xs text-slate-600 leading-relaxed line-clamp-2">
             {app.description}
           </p>
+          {isSearching && (hintsByAppId.get(app.id)?.length ?? 0) > 0 && (
+            <p className="text-[11px] font-semibold text-sky-800 bg-sky-50 border border-sky-200/80 rounded-md px-2 py-1 truncate">
+              Inclut : {hintsByAppId.get(app.id)!.join(' · ')}
+            </p>
+          )}
         </div>
       </div>
 
@@ -388,13 +421,15 @@ export function LauncherView({
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Rechercher un module (ex. buse, frettage, ANOVA, Kraljic, couple M36, stock, 3D...)"
-              aria-label="Rechercher un module"
-              className="w-full h-11 pl-10 pr-28 text-sm font-medium text-slate-900 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-600/30 focus:border-sky-700"
+              placeholder="Rechercher partout (Taguchi, AMDEC, Bête à cornes, Cpk, W/kg, frettage, 1.2344, Super NTJ...)"
+              aria-label="Rechercher dans toute l'application"
+              className="w-full h-11 pl-10 pr-36 text-sm font-medium text-slate-900 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-600/30 focus:border-sky-700"
             />
             <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2">
               <span className="text-[11px] font-mono font-bold text-slate-500 tabular-nums hidden sm:inline">
-                {filteredApps.length} / {apps.length} modules
+                {isSearching
+                  ? `${matchedDeepEntries.length} accès · ${filteredApps.length} mod.`
+                  : `${filteredApps.length} / ${apps.length} modules`}
               </span>
               {search && (
                 <button
@@ -483,11 +518,63 @@ export function LauncherView({
           })}
         </div>
 
+        {/* Direct Deep-Search Matches inside Modules (Concepts, Tabs, Scenarios, Materials, Machines) */}
+        {isSearching && matchedDeepEntries.length > 0 && (
+          <div className="bg-white border border-sky-300 rounded-2xl p-4 sm:p-5 space-y-3 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-extrabold text-slate-950 flex items-center gap-2">
+                <Compass className="w-4 h-4 text-sky-700" />
+                <span>Accès directs dans les modules ({matchedDeepEntries.length})</span>
+              </h2>
+              <span className="text-[11px] font-mono font-semibold text-slate-500">
+                {matchedDeepEntries.length > 9
+                  ? `Top 9 affichés sur ${matchedDeepEntries.length}`
+                  : 'Concepts, scénarios, onglets & matériaux'}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+              {matchedDeepEntries.slice(0, 9).map((entry) => (
+                <button
+                  key={`launcher-deep-${entry.id}`}
+                  type="button"
+                  onClick={() => {
+                    if (onDeepNavigate) {
+                      onDeepNavigate(entry.target);
+                    } else {
+                      const targetApp = apps.find((a) => a.builtinRoute === entry.target.route);
+                      if (targetApp) onLaunchApp(targetApp);
+                    }
+                  }}
+                  className="text-left p-3.5 bg-slate-50/80 hover:bg-sky-50 border border-slate-200 hover:border-sky-500 rounded-xl transition-colors flex flex-col justify-between gap-2 cursor-pointer"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className="px-1.5 py-0.5 text-[10px] font-extrabold text-white rounded-md shrink-0"
+                        style={{ backgroundColor: entry.accentColor }}
+                      >
+                        {entry.badge}
+                      </span>
+                      <span className="text-[11px] font-bold text-sky-700 inline-flex items-center gap-0.5 shrink-0">
+                        Accéder <ArrowRight className="w-3 h-3" />
+                      </span>
+                    </div>
+                    <p className="text-xs font-extrabold text-slate-950 line-clamp-1">
+                      {entry.title}
+                    </p>
+                    <p className="text-[11px] text-slate-600 line-clamp-2">{entry.subtitle}</p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Grouped Domain Sections */}
-        {filteredApps.length === 0 ? (
+        {filteredApps.length === 0 && matchedDeepEntries.length === 0 ? (
           <div className="bg-white border border-slate-300 rounded-xl p-12 text-center space-y-3">
             <p className="text-sm font-semibold text-slate-800">
-              Aucun module ne correspond à cette recherche.
+              Aucun module, concept, matériau ou onglet ne correspond à « {search} ».
             </p>
             <button
               type="button"

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -45,9 +45,19 @@ interface NozzleHeatingBenchViewProps {
   onSendToDilatation?: (tempFinalC: number, lengthMm: number, label: string) => void;
   onOpenLzBending?: () => void;
   onOpenInteractiveProduct?: () => void;
+  initialTab?: BenchTabId;
+  tabNonce?: number;
 }
 
-type BenchTabId = 'bench' | 'protocol' | 'optimized' | 'cpk' | 'abaque' | 'gains' | 'trials' | 'analysis';
+export type BenchTabId =
+  | 'bench'
+  | 'protocol'
+  | 'optimized'
+  | 'cpk'
+  | 'abaque'
+  | 'gains'
+  | 'trials'
+  | 'analysis';
 
 /** Map temperature relative to setpoint to IR camera color (Blue -> Cyan -> Green -> Yellow -> Red) */
 function irTempColor(tempC: number, setpointC: number): string {
@@ -72,8 +82,14 @@ export function NozzleHeatingBenchView({
   onSendToDilatation,
   onOpenLzBending,
   onOpenInteractiveProduct,
+  initialTab = 'bench',
+  tabNonce,
 }: NozzleHeatingBenchViewProps) {
-  const [activeTab, setActiveTab] = useState<BenchTabId>('bench');
+  const [activeTab, setActiveTab] = useState<BenchTabId>(initialTab);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab, tabNonce]);
 
   // Bench core configuration (Default: Déploiement 520 Opt 2 zones)
   const [bodyLengthMm, setBodyLengthMm] = useState<number>(468.22);

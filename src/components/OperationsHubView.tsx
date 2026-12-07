@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   ArrowLeft,
@@ -46,9 +46,11 @@ interface OperationsHubViewProps {
   studies: SavedProductStudy[];
   onChangeState: (next: OpsWorkspaceState) => void;
   onResetState: () => void;
+  initialTab?: HubTab;
+  tabNonce?: number;
 }
 
-type HubTab = 'board' | 'flux_ppt' | 'milestones' | 'twin' | 'logistics' | 'kpis';
+export type HubTab = 'board' | 'flux_ppt' | 'milestones' | 'twin' | 'logistics' | 'kpis';
 
 const PART_STAGES: { id: PartStage; label: string; colorClass: string }[] = [
   { id: 'to_machine', label: 'À usiner', colorClass: 'bg-slate-200 text-slate-800' },
@@ -75,8 +77,14 @@ export function OperationsHubView({
   studies,
   onChangeState,
   onResetState,
+  initialTab = 'board',
+  tabNonce,
 }: OperationsHubViewProps) {
-  const [activeTab, setActiveTab] = useState<HubTab>('board');
+  const [activeTab, setActiveTab] = useState<HubTab>(initialTab);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab, tabNonce]);
   const [search, setSearch] = useState('');
   const [priorityFilter, setPriorityFilter] = useState<'all' | 'high' | 'normal' | 'low'>('all');
   const [draggedProjectId, setDraggedProjectId] = useState<string | null>(null);

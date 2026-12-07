@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { BuiltinRouteId, LauncherAppItem } from '../types/app';
+import type { LauncherAppItem } from '../types/app';
 import { assetUrl } from '../utils/assetUrl';
 import { AppIcon } from './AppIcon';
 
@@ -14,33 +14,7 @@ import moduleTubeBendingImg from '../assets/images/module_tube_bending_179639422
 import hotrunnerModulflowImg from '../assets/images/hotrunner_modulflow_realiste_1795809538585.jpg';
 import thermalGaugeImg from '../assets/images/thermal_precision_gauge_1795808512453.jpg';
 
-const SEARCH_KEYWORDS_BY_ROUTE: Partial<Record<BuiltinRouteId, string>> = {
-  'interactive-product':
-    'buse easytip techtip viscosite debit volume empreinte gamme optimax modulflow runflow stepflow lateral bimatiere',
-  'nozzle-heating-bench':
-    'chauffe buse collier thermocouple thc multizone monozone spirale reservoir calorifique plastique z156 z832',
-  'modeler-3d': '3d cao bloc chaud distributeur pointeau colliers vue eclatee',
-  dilatation: 'dilatation thermique delta l acier titane cube2 inox chauffe 260',
-  thermobar: 'pression lame bar 800 1200 paroi epaisse von mises 1.2312 1.2344 304l peek',
-  torque: 'couple serrage filetages m36 vdi 2230 precharge arrachement grippage',
-  bending: 'flexion barre tube creux fleche appuis rp02 module young',
-  'lz-bending': 'lz ratio dilatation frettage jeu fuite buse 2 parties solidworks rdm',
-  methodology:
-    'methodologie kraljic anova aps bpm bpmn amdec ipr msp cpk vsm pareto ishikawa 8d 5s smed controle processus',
-  'my-scope': 'flux perimetre role transverse solidworks access cegid pmi erp france italie portugal',
-  operations: 'ordonnancement jumeau flux chine europe trello kpi pptx simulateur injection',
-  'safety-stock': 'stock securite client reservoir surproduction cadence presse s20 s29',
-  planner: 'planificateur etudes gantt jalons moulistes kanban',
-  'company-finance': 'gestion entreprise rentabilite salaires batiment opex seuil point mort',
-  'industry-40': 'industrie 4.0 iiot capteurs cnc trs opc-ua mqtt alertes',
-  company: 'groupe hotrunner mery atelier parc cnc electrique hydraulique energie roi',
-};
-
-export function getSearchKeywordsForApp(app: LauncherAppItem): string {
-  const routeKeywords =
-    app.isBuiltin && app.builtinRoute ? SEARCH_KEYWORDS_BY_ROUTE[app.builtinRoute] ?? '' : '';
-  return `${app.title} ${app.subtitle} ${app.description} ${app.category} ${routeKeywords}`.toLowerCase();
-}
+export { getSearchKeywordsForApp } from '../utils/globalSearchIndex';
 
 interface PreviewConfig {
   imageSrc?: string;
