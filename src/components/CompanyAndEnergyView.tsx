@@ -12,6 +12,11 @@ import {
   Wrench,
   Zap,
 } from 'lucide-react';
+import {
+  FACTORY_MERY_HISTORY,
+  FACTORY_PRODUCT_FAMILIES,
+  FACTORY_TRANSFORMATION_TIMELINE,
+} from '../data/cvProfileData';
 import { assetUrl } from '../utils/assetUrl';
 import { HotRunnerLogo } from './HotRunnerLogo';
 
@@ -635,19 +640,20 @@ export function CompanyAndEnergyView({
                     </span>
                   </div>
                   <p className="text-sm text-slate-700 leading-relaxed">
-                    Groupe familial spécialisé dans l’ingénierie, l’usinage et la fourniture de
-                    systèmes à canaux chauds séquentiels haute performance pour moules automobiles
-                    moyens et grands formats (et applications techniques hors-auto).
+                    Site historique créé en <strong>1994</strong> (jusqu’à <strong>73 salariés</strong>,{' '}
+                    <strong>≈12 M€ CA</strong>, <strong>≈3 200 points/an</strong>), organisé autour de
+                    4 pôles à Méry puis déployé en gouvernance partagée Europe–Chine (3 ateliers d’assemblage
+                    FR, IT 2025, PT).
                   </p>
                 </div>
                 <div className="grid grid-cols-2 gap-2.5 pt-3 border-t border-slate-200 text-xs">
                   <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
-                    <p className="font-bold text-slate-950">Proximité Logistique</p>
-                    <p className="text-slate-600">Aéroports Genève &amp; Lyon</p>
+                    <p className="font-bold text-slate-950">4 Pôles Méry (2000–2020)</p>
+                    <p className="text-slate-600">Commerce/SAV · BE · Prod · Achats</p>
                   </div>
                   <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
-                    <p className="font-bold text-slate-950">Cœur de Métier</p>
-                    <p className="text-slate-600">Obturation séquentielle &amp; 2K</p>
+                    <p className="font-bold text-slate-950">Chaîne Numérique</p>
+                    <p className="text-slate-600">SolidWorks → Access 52 tables → Cegid</p>
                   </div>
                 </div>
               </div>
@@ -734,6 +740,87 @@ export function CompanyAndEnergyView({
                 </div>
               ))}
             </div>
+
+            <div className="pt-3 border-t border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              {FACTORY_MERY_HISTORY.oemEcosystem.map((line) => (
+                <p key={line} className="bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5 text-slate-800">
+                  {line}
+                </p>
+              ))}
+            </div>
+          </div>
+
+          {/* Complete HotRunner Product Portfolio */}
+          <div className="bg-white border border-slate-300 rounded-xl p-5 space-y-4 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
+              <h2 className="text-sm font-extrabold text-slate-950">
+                Gammes Produits, Solutions d’Ingénierie &amp; Services Associés
+              </h2>
+              <span className="text-xs text-slate-600">
+                Conception à chaud · Demi-dilatation L/Z · Moldflow
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+              {FACTORY_PRODUCT_FAMILIES.map((item) => (
+                <div
+                  key={item.family}
+                  className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 space-y-1.5"
+                >
+                  <p className="text-xs font-extrabold text-[#0B192C]">{item.family}</p>
+                  <p className="text-[11px] text-slate-700 leading-relaxed">{item.specs}</p>
+                  <p className="text-[11px] font-semibold text-sky-800 pt-1 border-t border-slate-200/70">
+                    Valeur client : {item.customerValue}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Industrial Transformation Europe-China Timeline & Digital Chain */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-7 bg-white border border-slate-300 rounded-xl p-5 space-y-4 shadow-xs">
+              <h2 className="text-sm font-extrabold text-slate-950 pb-2 border-b border-slate-200">
+                Chronologie de la Transformation Industrielle (2008 – mars 2026)
+              </h2>
+              <div className="space-y-3">
+                {FACTORY_TRANSFORMATION_TIMELINE.map((phase) => (
+                  <div
+                    key={phase.period}
+                    className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 text-xs space-y-1"
+                  >
+                    <p className="font-mono font-extrabold text-sky-800">{phase.period}</p>
+                    <p className="text-slate-900 font-semibold leading-snug">{phase.events}</p>
+                    <p className="text-slate-600 leading-snug">
+                      <strong>Impact opérationnel :</strong> {phase.operationalImpact}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 bg-white border border-slate-300 rounded-xl p-5 space-y-4 shadow-xs">
+              <h2 className="text-sm font-extrabold text-slate-950 pb-2 border-b border-slate-200">
+                Organisation Méry &amp; Chaîne Numérique CAO → ERP
+              </h2>
+              <div className="space-y-2 text-xs">
+                <p className="font-bold text-slate-900">4 pôles historiques centralisés à Méry :</p>
+                <ul className="space-y-1 text-slate-700">
+                  {FACTORY_MERY_HISTORY.fourPoles.map((pole) => (
+                    <li key={pole}>{pole}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="space-y-2 text-xs pt-3 border-t border-slate-200">
+                <p className="font-bold text-slate-900">Continuité numérique sans ressaisie :</p>
+                <ul className="space-y-1.5 text-slate-700">
+                  {FACTORY_MERY_HISTORY.digitalChainFacts.map((fact) => (
+                    <li key={fact} className="leading-snug">
+                      • {fact}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -744,10 +831,10 @@ export function CompanyAndEnergyView({
           <div className="bg-white border border-slate-300 rounded-xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
             <div className="space-y-1">
               <h2 className="text-base font-extrabold text-slate-950">
-                Parc d’Usinage Interne HotRunner — Production Maîtrisée de A à Z
+                Parc d’Usinage Interne HotRunner Méry (73) — Production Maîtrisée de A à Z
               </h2>
               <p className="text-xs text-slate-700">
-                Tournage bi-broche, fraisage distributeurs grande capacité et rectification cylindrique haute précision intégrés.
+                Tournage bi-broche, fraisage distributeurs grande capacité, perçage profond et rectification cylindrique haute précision intégrés.
               </p>
             </div>
             <button
@@ -757,6 +844,33 @@ export function CompanyAndEnergyView({
             >
               Calculer tolérances / dilatations atelier →
             </button>
+          </div>
+
+          <div className="bg-white border border-slate-300 rounded-xl p-4 sm:p-5 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs shadow-xs">
+            <div className="space-y-1.5">
+              <p className="font-extrabold text-[#0B192C]">Fraisage &amp; Perçage Profond (Distributeurs)</p>
+              <ul className="space-y-1 text-slate-700">
+                {FACTORY_MERY_HISTORY.cncFullInventory.milling.map((m) => (
+                  <li key={m}>• {m}</li>
+                ))}
+              </ul>
+            </div>
+            <div className="space-y-1.5">
+              <p className="font-extrabold text-[#0B192C]">Tournage CNC &amp; Rectification Précision</p>
+              <ul className="space-y-1 text-slate-700">
+                {FACTORY_MERY_HISTORY.cncFullInventory.turningAndGrinding.map((m) => (
+                  <li key={m}>• {m}</li>
+                ))}
+              </ul>
+            </div>
+            <div className="space-y-1.5">
+              <p className="font-extrabold text-[#0B192C]">Ateliers Montage, Essais &amp; SAV</p>
+              <ul className="space-y-1 text-slate-700">
+                {FACTORY_MERY_HISTORY.cncFullInventory.workshops.map((m) => (
+                  <li key={m}>• {m}</li>
+                ))}
+              </ul>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">

@@ -1,15 +1,57 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
-import { ChevronDown, ChevronUp, Flame, RotateCcw } from 'lucide-react';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+import { PLYLoader } from 'three/addons/loaders/PLYLoader.js';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+import { ThreeMFLoader } from 'three/addons/loaders/3MFLoader.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { STLExporter } from 'three/addons/exporters/STLExporter.js';
+import {
+  Car,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Download,
+  FileUp,
+  Flame,
+  FolderOpen,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  Trash2,
+  Wrench,
+  X,
+} from 'lucide-react';
 import { NOZZLE_DIMENSIONS } from '../data/interactiveProductData';
 import type { ModelerPreset } from '../types/app';
+import {
+  checkSolidWorksBridge,
+  executeSolidWorksBridgeAction,
+  generateSolidWorksPowerShellBridge,
+  generateSolidWorksVbaMacro,
+  generateWindowsLauncherBat,
+  type SwActionKind,
+  type SwBridgeStatus,
+} from '../utils/solidworksBridge';
 
 interface Modeler3DViewProps {
   initialPreset: ModelerPreset | null;
   onSendLengthToDilatation: (lengthMm: number, label: string) => void;
+  onOpenBumperInjection?: () => void;
+}
+
+type ImportUnitMode = 'mm_sw' | 'auto_fit' | 'meters';
+interface ImportedPartInfo {
+  name: string;
+  format: string;
+  triangleCount: number;
+  unitMode: ImportUnitMode;
+  rotateZUp: boolean;
+  opacity: number;
 }
 
 type FinishMode = 'steel' | 'inox' | 'titanium' | 'thermal';
@@ -140,6 +182,7 @@ function disposeObjectTree(root: THREE.Object3D) {
 export function Modeler3DView({
   initialPreset,
   onSendLengthToDilatation,
+  onOpenBumperInjection,
 }: Modeler3DViewProps) {
   const [config, setConfig] = useState<ModelerConfig>({
     nozzleLetter: 'C',
@@ -155,7 +198,29 @@ export function Modeler3DView({
 
   const [hudCollapsed, setHudCollapsed] = useState(false);
   const [webglError, setWebglError] = useState<string | null>(null);
+  const [activeDrawer, setActiveDrawer] = useState<'none' | 'import' | 'solidworks'>('none');
+  const [importedInfo, setImportedInfo] = useState<ImportedPartInfo | null>(null);
+  const [importUnitMode, setImportUnitMode] = useState<ImportUnitMode>('mm_sw');
+  const [importRotateZUp, setImportRotateZUp] = useState(true);
+  const [importOpacity, setImportOpacity] = useState(0.9);
+  const [importMsg, setImportMsg] = useState<string | null>(null);
+
+  // SolidWorks Bridge State
+  const [swUrl, setSwUrl] = useState('http://127.0.0.1:4848');
+  const [swStatus, setSwStatus] = useState<SwBridgeStatus>({
+    online: false,
+    message: 'Cliquez sur « Tester connexion » si l’agent Windows est lancé.',
+  });
+  const [swAction, setSwAction] = useState<SwActionKind>('create_part');
+  const [swFilePath, setSwFilePath] = useState('C:\\HotRunner_CAO\\Buse_Serie_C.SLDPRT');
+  const [swDimName, setSwDimName] = useState('D1@Esquisse1');
+  const [swDimValueMm, setSwDimValueMm] = useState(125);
+  const [swPartType, setSwPartType] = useState<'nozzle_body' | 'manifold_plate'>('nozzle_body');
+  const [swBusy, setSwBusy] = useState(false);
+  const [swActionFeedback, setSwActionFeedback] = useState<string | null>(null);
+
   const canvasMountRef = useRef<HTMLDivElement>(null);
+  const fileImportInputRef = useRef<HTMLInputElement>(null);
 
   // Refs for imperative Three.js bridge without remounting WebGL
   const configRef = useRef(config);
@@ -165,6 +230,17 @@ export function Modeler3DView({
     rebuildAssembly: () => void;
     setExplodedTarget: (val: number) => void;
     triggerCameraPreset: (preset: CameraViewPreset) => void;
+    setImportedObject: (
+      obj: THREE.Object3D | null,
+      opts: { unitMode: ImportUnitMode; rotateZUp: boolean; opacity: number }
+    ) => void;
+    updateImportedTransform: (opts: {
+      unitMode: ImportUnitMode;
+      rotateZUp: boolean;
+      opacity: number;
+    }) => void;
+    exportStl: () => void;
+    exportGlb: () => void;
   } | null>(null);
 
   // Sync incoming Interactive Product preset
@@ -325,6 +401,11 @@ export function Modeler3DView({
     // Assembly root & animated sub-groups for exploded view
     const assemblyGroup = new THREE.Group();
     scene.add(assemblyGroup);
+
+    // Imported user CAD/3D overlay root
+    const importedGroup = new THREE.Group();
+    scene.add(importedGroup);
+    let rawImportedNode: THREE.Object3D | null = null;
 
     let explodedCurrent = 0;
     let explodedTarget = 0;
@@ -804,6 +885,52 @@ export function Modeler3DView({
     const ro = new ResizeObserver(handleResize);
     ro.observe(container);
 
+    function applyImportedTransform(opts: {
+      unitMode: ImportUnitMode;
+      rotateZUp: boolean;
+      opacity: number;
+    }) {
+      if (!rawImportedNode) return;
+      rawImportedNode.rotation.set(opts.rotateZUp ? -Math.PI / 2 : 0, 0, 0);
+      rawImportedNode.position.set(0, 0, 0);
+      rawImportedNode.scale.set(1, 1, 1);
+      rawImportedNode.updateMatrixWorld(true);
+
+      const box = new THREE.Box3().setFromObject(rawImportedNode);
+      const size = box.getSize(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+
+      let s = 1;
+      if (opts.unitMode === 'mm_sw') {
+        s = 1 / 50; // 50 mm = 1 scene unit (matches HotRunner nozzles!)
+      } else if (opts.unitMode === 'auto_fit') {
+        s = 3.2 / maxDim;
+      } else {
+        s = 1;
+      }
+      rawImportedNode.scale.setScalar(s);
+      rawImportedNode.updateMatrixWorld(true);
+
+      const scaledBox = new THREE.Box3().setFromObject(rawImportedNode);
+      const center = scaledBox.getCenter(new THREE.Vector3());
+      // Place centered on X/Z and resting on floor Y = 0.04
+      rawImportedNode.position.set(-center.x, -scaledBox.min.y + 0.04, -center.z);
+
+      rawImportedNode.traverse((child) => {
+        if ((child as THREE.Mesh).isMesh) {
+          const m = child as THREE.Mesh;
+          const mats = Array.isArray(m.material) ? m.material : [m.material];
+          mats.forEach((mat) => {
+            if (mat && 'opacity' in mat) {
+              mat.transparent = opts.opacity < 0.99;
+              mat.opacity = opts.opacity;
+              mat.needsUpdate = true;
+            }
+          });
+        }
+      });
+    }
+
     sceneRefs.current = {
       rebuildAssembly: () => {
         rebuildAssembly();
@@ -835,6 +962,54 @@ export function Modeler3DView({
         };
         requestRender();
       },
+      setImportedObject: (obj, opts) => {
+        disposeObjectTree(importedGroup);
+        importedGroup.clear();
+        rawImportedNode = obj;
+        if (obj) {
+          importedGroup.add(obj);
+          applyImportedTransform(opts);
+        }
+        requestRender();
+      },
+      updateImportedTransform: (opts) => {
+        applyImportedTransform(opts);
+        requestRender();
+      },
+      exportStl: () => {
+        const exporter = new STLExporter();
+        const bin = exporter.parse(assemblyGroup, { binary: true });
+        const blob = new Blob([bin], { type: 'application/octet-stream' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `HotRunner_Serie${configRef.current.nozzleLetter}_${configRef.current.drops}pts_L${configRef.current.nozzleLengthMm}.stl`;
+        a.click();
+        URL.revokeObjectURL(url);
+      },
+      exportGlb: () => {
+        const exporter = new GLTFExporter();
+        exporter.parse(
+          assemblyGroup,
+          (result) => {
+            const blob =
+              result instanceof ArrayBuffer
+                ? new Blob([result], { type: 'model/gltf-binary' })
+                : new Blob([JSON.stringify(result, null, 2)], {
+                    type: 'model/gltf+json',
+                  });
+            const ext = result instanceof ArrayBuffer ? 'glb' : 'gltf';
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `HotRunner_Serie${configRef.current.nozzleLetter}_${configRef.current.drops}pts.${ext}`;
+            a.click();
+            URL.revokeObjectURL(url);
+          },
+          () => {},
+          { binary: true }
+        );
+      },
     };
 
     return () => {
@@ -845,6 +1020,7 @@ export function Modeler3DView({
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
       controls.dispose();
       disposeObjectTree(assemblyGroup);
+      disposeObjectTree(importedGroup);
       floorGeo.dispose();
       floorMat.dispose();
       metalTex.dispose();
@@ -877,7 +1053,177 @@ export function Modeler3DView({
     sceneRefs.current?.setExplodedTarget(config.exploded);
   }, [config.exploded]);
 
+  // Sync imported transform options
+  useEffect(() => {
+    sceneRefs.current?.updateImportedTransform({
+      unitMode: importUnitMode,
+      rotateZUp: importRotateZUp,
+      opacity: importOpacity,
+    });
+  }, [importUnitMode, importRotateZUp, importOpacity]);
+
   const activeDim = NOZZLE_DIMENSIONS[config.nozzleLetter];
+
+  const vbaMacroPreview = useMemo(
+    () =>
+      generateSolidWorksVbaMacro({
+        action: swAction,
+        filePath: swFilePath,
+        dimensionName: swDimName,
+        dimensionValueMm: swDimValueMm,
+        partType: swPartType,
+        nozzleLetter: config.nozzleLetter,
+        drops: config.drops,
+        nozzleLengthMm: config.nozzleLengthMm,
+        outerDiamMm: activeDim.outerMm,
+        boreDiamMm: activeDim.boreMm,
+        pitchXMm: config.pitchXMm,
+        pitchZMm: config.pitchZMm,
+      }),
+    [
+      swAction,
+      swFilePath,
+      swDimName,
+      swDimValueMm,
+      swPartType,
+      config.nozzleLetter,
+      config.drops,
+      config.nozzleLengthMm,
+      config.pitchXMm,
+      config.pitchZMm,
+      activeDim.outerMm,
+      activeDim.boreMm,
+    ]
+  );
+
+  const downloadTextFile = (filename: string, content: string) => {
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportCadFile = async (file: File) => {
+    const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+    setImportMsg(null);
+    const defaultMat = new THREE.MeshPhysicalMaterial({
+      color: 0x38bdf8,
+      metalness: 0.45,
+      roughness: 0.35,
+      transparent: importOpacity < 0.99,
+      opacity: importOpacity,
+      side: THREE.DoubleSide,
+    });
+
+    try {
+      let rootObj: THREE.Object3D | null = null;
+      if (ext === 'stl') {
+        const buffer = await file.arrayBuffer();
+        const geo = new STLLoader().parse(buffer);
+        geo.computeVertexNormals();
+        const mesh = new THREE.Mesh(geo, defaultMat);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        rootObj = mesh;
+      } else if (ext === 'obj') {
+        const text = await file.text();
+        const obj = new OBJLoader().parse(text);
+        obj.traverse((c) => {
+          if ((c as THREE.Mesh).isMesh) {
+            (c as THREE.Mesh).material = defaultMat.clone();
+          }
+        });
+        rootObj = obj;
+      } else if (ext === 'glb' || ext === 'gltf') {
+        const buffer = await file.arrayBuffer();
+        const gltf = await new Promise<{ scene: THREE.Group }>((resolve, reject) => {
+          new GLTFLoader().parse(buffer, '', resolve, reject);
+        });
+        rootObj = gltf.scene;
+      } else if (ext === '3mf') {
+        const buffer = await file.arrayBuffer();
+        rootObj = new ThreeMFLoader().parse(buffer);
+      } else if (ext === 'ply') {
+        const buffer = await file.arrayBuffer();
+        const geo = new PLYLoader().parse(buffer);
+        geo.computeVertexNormals();
+        rootObj = new THREE.Mesh(geo, defaultMat);
+      } else if (ext === 'sldprt' || ext === 'sldasm' || ext === 'step' || ext === 'stp' || ext === 'igs' || ext === 'iges') {
+        setImportMsg(
+          `Format natif CAO (.${ext.toUpperCase()}) détecté : exportez-le en .STL ou .GLB depuis SolidWorks (Enregistrer sous > STL), ou passez par la Passerelle SolidWorks.`
+        );
+        return;
+      } else {
+        setImportMsg(`Format .${ext} non supporté. Utilisez .STL, .GLB, .glTF, .OBJ, .3MF ou .PLY.`);
+        return;
+      }
+
+      if (!rootObj) return;
+      let tris = 0;
+      rootObj.traverse((c) => {
+        if ((c as THREE.Mesh).isMesh) {
+          const g = (c as THREE.Mesh).geometry;
+          tris += g.index ? g.index.count / 3 : (g.attributes.position?.count ?? 0) / 3;
+        }
+      });
+
+      sceneRefs.current?.setImportedObject(rootObj, {
+        unitMode: importUnitMode,
+        rotateZUp: importRotateZUp,
+        opacity: importOpacity,
+      });
+      setImportedInfo({
+        name: file.name,
+        format: ext.toUpperCase(),
+        triangleCount: Math.round(tris),
+        unitMode: importUnitMode,
+        rotateZUp: importRotateZUp,
+        opacity: importOpacity,
+      });
+      setImportMsg(`Modèle « ${file.name} » chargé (${Math.round(tris).toLocaleString()} triangles).`);
+    } catch {
+      setImportMsg(`Impossible de lire le fichier ${file.name}. Vérifiez qu’il est valide.`);
+    }
+  };
+
+  const handleTestSwBridge = async () => {
+    setSwBusy(true);
+    setSwActionFeedback(null);
+    const st = await checkSolidWorksBridge(swUrl);
+    setSwStatus(st);
+    setSwBusy(false);
+  };
+
+  const handleExecuteSwAction = async () => {
+    setSwBusy(true);
+    setSwActionFeedback(null);
+    try {
+      const res = await executeSolidWorksBridgeAction(swUrl, {
+        action: swAction,
+        filePath: swFilePath,
+        dimensionName: swDimName,
+        dimensionValueMm: swDimValueMm,
+        partType: swPartType,
+        nozzleLetter: config.nozzleLetter,
+        drops: config.drops,
+        nozzleLengthMm: config.nozzleLengthMm,
+        outerDiamMm: activeDim.outerMm,
+        boreDiamMm: activeDim.boreMm,
+        pitchXMm: config.pitchXMm,
+        pitchZMm: config.pitchZMm,
+      });
+      setSwActionFeedback(res.message);
+    } catch {
+      setSwActionFeedback(
+        'Agent local SolidWorks injoignable. Téléchargez et lancez HotRunner_SW_Bridge.ps1 sur votre PC Windows.'
+      );
+    } finally {
+      setSwBusy(false);
+    }
+  };
 
   return (
     <div className="max-w-[1400px] mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6">
@@ -932,20 +1278,447 @@ export function Modeler3DView({
             </div>
           </div>
 
+          <div className="mt-2.5 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() =>
+                onSendLengthToDilatation(
+                  config.nozzleLengthMm,
+                  `Buse 3D Série ${config.nozzleLetter} (L=${config.nozzleLengthMm} mm)`
+                )
+              }
+              className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-orange-300 hover:text-orange-200 cursor-pointer"
+            >
+              <Flame className="w-3.5 h-3.5" />
+              <span>Calculer ΔL ({config.nozzleLengthMm} mm)</span>
+            </button>
+
+            {onOpenBumperInjection && (
+              <button
+                type="button"
+                onClick={onOpenBumperInjection}
+                className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-300 hover:text-emerald-200 cursor-pointer"
+              >
+                <Car className="w-3.5 h-3.5" />
+                <span>Simu. Injection Pare-chocs →</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Top-Right Compact CAO / SolidWorks Action Bar */}
+        <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-10 flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
             onClick={() =>
-              onSendLengthToDilatation(
-                config.nozzleLengthMm,
-                `Buse 3D Série ${config.nozzleLetter} (L=${config.nozzleLengthMm} mm)`
-              )
+              setActiveDrawer((d) => (d === 'import' ? 'none' : 'import'))
             }
-            className="mt-2.5 inline-flex items-center gap-1.5 text-[11px] font-semibold text-orange-300 hover:text-orange-200 cursor-pointer"
+            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg border cursor-pointer whitespace-nowrap ${
+              activeDrawer === 'import'
+                ? 'bg-sky-600 text-white border-sky-400'
+                : 'text-slate-100 border-white/15 hover:border-sky-400'
+            }`}
+            style={
+              activeDrawer === 'import'
+                ? undefined
+                : { backgroundColor: 'rgba(15, 23, 42, 0.90)' }
+            }
           >
-            <Flame className="w-3.5 h-3.5" />
-            <span>Calculer ΔL pour {config.nozzleLengthMm} mm</span>
+            <FileUp className="w-3.5 h-3.5" />
+            <span>Importer / Formats 3D</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              setActiveDrawer((d) => (d === 'solidworks' ? 'none' : 'solidworks'))
+            }
+            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg border cursor-pointer whitespace-nowrap ${
+              activeDrawer === 'solidworks'
+                ? 'bg-emerald-600 text-white border-emerald-400'
+                : 'text-slate-100 border-white/15 hover:border-emerald-400'
+            }`}
+            style={
+              activeDrawer === 'solidworks'
+                ? undefined
+                : { backgroundColor: 'rgba(15, 23, 42, 0.90)' }
+            }
+          >
+            <Wrench className="w-3.5 h-3.5" />
+            <span>Passerelle SolidWorks</span>
           </button>
         </div>
+
+        {/* CAD / 3D File Importer & Format Guide Drawer */}
+        {activeDrawer === 'import' && (
+          <div
+            className="absolute top-14 right-3 sm:top-16 sm:right-4 z-20 w-[min(430px,calc(100%-24px))] rounded-xl border border-white/20 p-4 text-white space-y-3 max-h-[68dvh] overflow-y-auto shadow-2xl"
+            style={{ backgroundColor: 'rgba(11, 19, 34, 0.96)' }}
+          >
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
+              <h2 className="text-xs font-extrabold text-sky-300">
+                Personnaliser le Modélisateur · Fichiers 3D &amp; Export
+              </h2>
+              <button
+                type="button"
+                onClick={() => setActiveDrawer('none')}
+                className="p-1 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2 text-[11px] text-slate-300 leading-relaxed">
+              <p>
+                <strong className="text-white">Import direct navigateur :</strong>{' '}
+                <span className="font-mono text-sky-300">.STL</span> (binaire/ASCII),{' '}
+                <span className="font-mono text-sky-300">.GLB / .glTF</span>,{' '}
+                <span className="font-mono text-sky-300">.OBJ</span>,{' '}
+                <span className="font-mono text-sky-300">.3MF</span>,{' '}
+                <span className="font-mono text-sky-300">.PLY</span>.
+              </p>
+              <p className="text-slate-400">
+                Depuis SolidWorks (<span className="font-mono">.SLDPRT / .SLDASM / .STEP</span>) :
+                utilisez <em>Enregistrer sous → STL (mm)</em> ou lancez la{' '}
+                <strong className="text-emerald-300">Passerelle SolidWorks</strong>.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => fileImportInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold bg-sky-600 hover:bg-sky-500 rounded-lg cursor-pointer"
+              >
+                <FolderOpen className="w-3.5 h-3.5" />
+                <span>Charger un fichier (.stl, .glb, .obj, .3mf)</span>
+              </button>
+              <input
+                ref={fileImportInputRef}
+                type="file"
+                accept=".stl,.obj,.glb,.gltf,.3mf,.ply,.sldprt,.sldasm,.step,.stp,.iges,.igs"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) {
+                    handleImportCadFile(f);
+                    e.target.value = '';
+                  }
+                }}
+              />
+              {importedInfo && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sceneRefs.current?.setImportedObject(null, {
+                      unitMode: importUnitMode,
+                      rotateZUp: importRotateZUp,
+                      opacity: importOpacity,
+                    });
+                    setImportedInfo(null);
+                    setImportMsg('Pièce importée retirée de la scène.');
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-bold bg-rose-700/80 hover:bg-rose-600 rounded-lg cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Retirer</span>
+                </button>
+              )}
+            </div>
+
+            {importMsg && (
+              <p className="text-[11px] font-medium text-sky-200 bg-slate-800/90 border border-slate-700 rounded-lg px-2.5 py-2">
+                {importMsg}
+              </p>
+            )}
+
+            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/10 text-[11px]">
+              <label className="space-y-1">
+                <span className="text-slate-400 block">Échelle du fichier</span>
+                <select
+                  value={importUnitMode}
+                  onChange={(e) => setImportUnitMode(e.target.value as ImportUnitMode)}
+                  className="w-full bg-slate-800 border border-slate-700 rounded px-2 py-1 text-white"
+                >
+                  <option value="mm_sw">mm (Export SolidWorks)</option>
+                  <option value="auto_fit">Ajustement automatique</option>
+                  <option value="meters">Mètres (1:1 scène)</option>
+                </select>
+              </label>
+
+              <label className="space-y-1">
+                <span className="text-slate-400 block">
+                  Opacité ({Math.round(importOpacity * 100)}%)
+                </span>
+                <input
+                  type="range"
+                  min={0.2}
+                  max={1}
+                  step={0.05}
+                  value={importOpacity}
+                  onChange={(e) => setImportOpacity(Number(e.target.value))}
+                  className="w-full accent-sky-500 mt-1"
+                />
+              </label>
+            </div>
+
+            <label className="inline-flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={importRotateZUp}
+                onChange={(e) => setImportRotateZUp(e.target.checked)}
+                className="accent-sky-500"
+              />
+              <span>Pivoter −90° X (axe Z vertical SolidWorks → Y scène)</span>
+            </label>
+
+            <div className="pt-2 border-t border-white/10 space-y-1.5">
+              <span className="block text-[11px] font-bold text-slate-300">
+                Exporter l’assemblage HotRunner actuel :
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => sceneRefs.current?.exportStl()}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-md cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5 text-sky-400" />
+                  <span>Exporter .STL</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => sceneRefs.current?.exportGlb()}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-md cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Exporter .GLB</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* SolidWorks Local COM Bridge Drawer */}
+        {activeDrawer === 'solidworks' && (
+          <div
+            className="absolute top-14 right-3 sm:top-16 sm:right-4 z-20 w-[min(470px,calc(100%-24px))] rounded-xl border border-white/20 p-4 text-white space-y-3 max-h-[72dvh] overflow-y-auto shadow-2xl"
+            style={{ backgroundColor: 'rgba(11, 19, 34, 0.97)' }}
+          >
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
+              <h2 className="text-xs font-extrabold text-emerald-300">
+                Passerelle SolidWorks (API COM Windows)
+              </h2>
+              <button
+                type="button"
+                onClick={() => setActiveDrawer('none')}
+                className="p-1 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5 bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-[11px]">
+              <div className="flex items-center justify-between gap-2">
+                <input
+                  type="text"
+                  value={swUrl}
+                  onChange={(e) => setSwUrl(e.target.value)}
+                  className="flex-1 bg-slate-800 border border-slate-700 rounded px-2 py-1 font-mono text-[11px] text-slate-100"
+                />
+                <button
+                  type="button"
+                  onClick={handleTestSwBridge}
+                  disabled={swBusy}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 font-bold bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded cursor-pointer whitespace-nowrap"
+                >
+                  <RefreshCw className={`w-3 h-3 ${swBusy ? 'animate-spin' : ''}`} />
+                  <span>Tester connexion</span>
+                </button>
+              </div>
+              <p className={swStatus.online ? 'text-emerald-300 font-semibold' : 'text-amber-300'}>
+                {swStatus.message}
+              </p>
+            </div>
+
+            {/* Action Selector */}
+            <div className="space-y-1.5">
+              <span className="block text-[11px] font-bold text-slate-300">
+                Action à piloter dans SolidWorks :
+              </span>
+              <div className="grid grid-cols-3 gap-1">
+                {(
+                  [
+                    { id: 'launch', label: 'Lancer SW' },
+                    { id: 'open_file', label: 'Ouvrir fichier' },
+                    { id: 'update_dimension', label: 'Changer cotes' },
+                    { id: 'create_assembly', label: 'Assemblage' },
+                    { id: 'create_part', label: 'Dessiner pièce' },
+                  ] as const
+                ).map((act) => (
+                  <button
+                    key={act.id}
+                    type="button"
+                    onClick={() => setSwAction(act.id)}
+                    className={`px-2 py-1.5 text-[11px] font-bold rounded-md border cursor-pointer ${
+                      swAction === act.id
+                        ? 'bg-emerald-600 border-emerald-400 text-white'
+                        : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    {act.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Dynamic Action Parameters */}
+            {(swAction === 'open_file' ||
+              swAction === 'update_dimension' ||
+              swAction === 'create_assembly') && (
+              <label className="block space-y-1 text-[11px]">
+                <span className="text-slate-400">Chemin du fichier (.SLDPRT / .SLDASM / .STEP)</span>
+                <input
+                  type="text"
+                  value={swFilePath}
+                  onChange={(e) => setSwFilePath(e.target.value)}
+                  className="w-full bg-slate-800 border border-slate-700 rounded px-2.5 py-1.5 font-mono text-xs text-white"
+                />
+              </label>
+            )}
+
+            {swAction === 'update_dimension' && (
+              <div className="grid grid-cols-2 gap-2 text-[11px]">
+                <label className="space-y-1">
+                  <span className="text-slate-400">Nom de la cote SW</span>
+                  <input
+                    type="text"
+                    value={swDimName}
+                    onChange={(e) => setSwDimName(e.target.value)}
+                    className="w-full bg-slate-800 border border-slate-700 rounded px-2 py-1 font-mono text-white"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-slate-400">Valeur (mm)</span>
+                  <input
+                    type="number"
+                    value={swDimValueMm}
+                    onChange={(e) => setSwDimValueMm(Number(e.target.value))}
+                    className="w-full bg-slate-800 border border-slate-700 rounded px-2 py-1 font-mono text-white"
+                  />
+                </label>
+              </div>
+            )}
+
+            {swAction === 'create_part' && (
+              <div className="space-y-1.5 text-[11px]">
+                <span className="text-slate-400 block">
+                  Gabarit paramétrique (cotes sync avec la scène 3D : Série {config.nozzleLetter}, L={config.nozzleLengthMm} mm) :
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setSwPartType('nozzle_body')}
+                    className={`py-1.5 px-2 rounded border font-bold cursor-pointer ${
+                      swPartType === 'nozzle_body'
+                        ? 'bg-sky-700 border-sky-400 text-white'
+                        : 'bg-slate-800 border-slate-700 text-slate-300'
+                    }`}
+                  >
+                    Corps Buse Ø{activeDim.outerMm}/{activeDim.boreMm}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSwPartType('manifold_plate')}
+                    className={`py-1.5 px-2 rounded border font-bold cursor-pointer ${
+                      swPartType === 'manifold_plate'
+                        ? 'bg-sky-700 border-sky-400 text-white'
+                        : 'bg-slate-800 border-slate-700 text-slate-300'
+                    }`}
+                  >
+                    Plaque Distributeur
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleExecuteSwAction}
+                disabled={swBusy}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-500 rounded-lg cursor-pointer disabled:opacity-60"
+              >
+                <Play className="w-3.5 h-3.5" />
+                <span>Exécuter sur SolidWorks local</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  downloadTextFile(`HotRunner_SW_${swAction}.bas`, vbaMacroPreview)
+                }
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-sky-400" />
+                <span>Macro VBA (.bas)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(vbaMacroPreview);
+                  setSwActionFeedback('Code VBA copié dans le presse-papiers.');
+                }}
+                className="inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-bold bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg cursor-pointer"
+              >
+                <Copy className="w-3 h-3" />
+                <span>Copier</span>
+              </button>
+            </div>
+
+            {swActionFeedback && (
+              <p className="text-[11px] text-sky-200 bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2">
+                {swActionFeedback}
+              </p>
+            )}
+
+            <div className="pt-2 border-t border-white/10 space-y-2">
+              <p className="text-[11px] font-bold text-slate-200">
+                Installation poste Windows équipé SolidWorks (1 fois) :
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadTextFile(
+                      'HotRunner_SW_Bridge.ps1',
+                      generateSolidWorksPowerShellBridge(4848)
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold bg-sky-700 hover:bg-sky-600 rounded-md cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Agent COM (.ps1)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadTextFile('Lancer_Passerelle_SW.bat', generateWindowsLauncherBat())
+                  }
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-md cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Lanceur (.bat)</span>
+                </button>
+              </div>
+              <p className="text-[10px] text-slate-400">
+                Placez les deux fichiers dans le même dossier sur le PC CAO, lancez{' '}
+                <span className="font-mono text-slate-200">Lancer_Passerelle_SW.bat</span>, puis
+                pilotez SolidWorks directement depuis cette fenêtre.
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Collapsible Unified Bottom Control Dock */}
         <div

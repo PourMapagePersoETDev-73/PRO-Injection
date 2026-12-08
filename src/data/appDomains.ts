@@ -1,6 +1,6 @@
 import type { BuiltinRouteId } from '../types/app';
 
-export type AppPoleId = 'conception' | 'calculs' | 'methodes' | 'usine';
+export type AppPoleId = 'conception' | 'calculs' | 'methodes' | 'usine' | 'perso';
 
 export interface AppPoleGroup {
   id: AppPoleId;
@@ -36,7 +36,12 @@ export const APP_POLE_GROUPS: AppPoleGroup[] = [
       {
         route: 'modeler-3d',
         navLabel: 'Modélisateur 3D',
-        subtitle: 'Configurateur bloc chaud temps réel',
+        subtitle: 'Configurateur bloc chaud & Passerelle SW',
+      },
+      {
+        route: 'injection-3d',
+        navLabel: 'Injection 3D · Presse & Pare-chocs',
+        subtitle: 'Presse complète + bloc chaud 5 buses séquentielles',
       },
     ],
   },
@@ -87,11 +92,6 @@ export const APP_POLE_GROUPS: AppPoleGroup[] = [
         subtitle: 'Flux méthode + Kraljic, ANOVA, APS, BPM',
       },
       {
-        route: 'my-scope',
-        navLabel: 'Mon Flux & Périmètre',
-        subtitle: 'Rôle transverse & passerelle CAO→ERP',
-      },
-      {
         route: 'operations',
         navLabel: 'Ordo, Jumeau & Simu.',
         subtitle: 'Trello, flux CN/EU, PPTX & KPI',
@@ -129,6 +129,25 @@ export const APP_POLE_GROUPS: AppPoleGroup[] = [
         route: 'company',
         navLabel: 'Groupe HotRunner & Énergie',
         subtitle: 'Parc CNC, Méry & élec vs hydraulique',
+      },
+    ],
+  },
+  {
+    id: 'perso',
+    title: 'Espace Personnel · CV Entretien & VAE UTT',
+    shortNavLabel: 'Perso & CV',
+    description: 'CV interactif d’Alberto Ottaviani, référentiel UTT (8 situations) & périmètre',
+    accentColor: '#1E3A8A',
+    routes: [
+      {
+        route: 'cv-profile',
+        navLabel: 'CV Interactif & Compétences',
+        subtitle: 'Présentation entretien, KPIs & 8 situations VAE',
+      },
+      {
+        route: 'my-scope',
+        navLabel: 'Mon Flux & Périmètre',
+        subtitle: 'Rôle transverse & passerelle CAO→ERP',
       },
     ],
   },

@@ -1,3 +1,4 @@
+import { ENGINEERING_SITUATIONS, UTT_BLOCKS } from '../data/cvProfileData';
 import { DEFAULT_INDUSTRY40_STATE } from '../data/defaultIndustry40';
 import {
   ALL_MATERIALS,
@@ -26,6 +27,8 @@ export interface DeepSearchTarget {
     | 'analysis';
   opsTab?: 'board' | 'flux_ppt' | 'milestones' | 'twin' | 'logistics' | 'kpis';
   companyTab?: 'energy' | 'group' | 'machines' | 'g4';
+  cvTab?: 'cv' | 'situations' | 'enterprise';
+  situationId?: string;
 }
 
 export interface DeepSearchEntry {
@@ -72,7 +75,9 @@ const ROUTE_EXTRA_KEYWORDS: Partial<Record<BuiltinRouteId, string>> = {
   'nozzle-heating-bench':
     'chauffe buse collier thermocouple thc multizone monozone spirale spires pas variable longueur spire reservoir calorifique plastique z156 z832 zoppas acim jouanin h380 camera ir protocole depart protocole optimise facteur w kg masse acier cpk cp normalite gauss weibull anova taguchi rsm 135 essais 1799',
   'modeler-3d':
-    '3d cao bloc chaud distributeur pointeau colliers vue eclatee threejs export stl glb',
+    '3d cao bloc chaud distributeur pointeau colliers vue eclatee threejs export import stl glb gltf obj 3mf ply sldprt sldasm step passerelle solidworks macro vba cotes assemblage dessiner',
+  'injection-3d':
+    'injection plastique 3d anime presse horizontale complete genouillere vis plastification clapet tremie granules bloc chaud hotrunner 5 buses pointeaux pare chocs voiture automobile cascade sequentielle simultanee ligne soudure moule fermeture ejection refroidissement pp epdm pc abs pa6 gf30 tonnage',
   dilatation:
     'dilatation thermique delta l longueur acier titane cube2 inox chauffe 260 alesage arbre serrage jeu',
   thermobar:
@@ -97,7 +102,9 @@ const ROUTE_EXTRA_KEYWORDS: Partial<Record<BuiltinRouteId, string>> = {
   'industry-40':
     'industrie 4.0 iiot capteurs cnc trs oee opc ua mqtt modbus mtconnect alertes broche vibration super ntj wt 150 ntj 100 wia schaublin eumach',
   company:
-    'groupe hotrunner mery savoie wuhan windsor atelier parc cnc electrique hydraulique energie roi emporia kwh g4 ptfe 08 douille flow driver',
+    'groupe hotrunner mery savoie wuhan windsor atelier parc cnc electrique hydraulique energie roi emporia kwh g4 ptfe 08 douille flow driver eumach imsa ibarmia nakamura schaublin modulflow optimax stepflow colliers coolflow',
+  'cv-profile':
+    'cv curriculum vitae alberto ottaviani entretien competences vae utt rncp 37743 ingenieur genie industriel rectimo aviation salon k2025 sav pologne goulotte recu buse colliers chauffants flux numerique access 52 tables solidworks cegid pmi',
 };
 
 function makeEntry(
@@ -346,6 +353,24 @@ function buildDeepSearchEntries(): DeepSearchEntry[] {
       '#0F766E',
       { route: 'bending' },
       'flexion barre tube creux fleche appuis moment quadratique rp02 module young'
+    ),
+    makeEntry(
+      'cad-solidworks-bridge',
+      'Passerelle SolidWorks & Import CAO 3D (.STL / .GLB / .OBJ / .3MF)',
+      'Piloter SolidWorks local (ouvrir, cotes, assemblage, dessiner pièce) et importer vos fichiers 3D',
+      'Conception 3D · CAO',
+      '#0F766E',
+      { route: 'modeler-3d' },
+      'passerelle solidworks sw macro vba ps1 com sldprt sldasm step iges stl glb gltf obj 3mf import export'
+    ),
+    makeEntry(
+      'bumper-injection-3d',
+      'Simulation Presse & Bloc Chaud 3D · Pare-chocs',
+      'Presse complète en coupe (vis, trémie, genouillère) + bloc chaud HotRunner 5 buses séquentielles',
+      'Conception 3D · Injection',
+      '#EA580C',
+      { route: 'injection-3d' },
+      'presse injection horizontale vis fourreau clapet tremie bloc chaud hotrunner 5 buses pare chocs voiture automobile 3d anime sequentielle cascade ligne soudure pp epdm pc abs pa6 moule'
     )
   );
 
@@ -466,6 +491,48 @@ function buildDeepSearchEntries(): DeepSearchEntry[] {
         '#0D9488',
         { route: 'industry-40' },
         `${sensorText} iiot capteurs télémétrie`
+      )
+    );
+  }
+
+  // 9. Personal CV & All 8 Engineering VAE Situations
+  entries.push(
+    makeEntry(
+      'cv-main',
+      'CV Interactif Alberto Ottaviani (1998 – 2026)',
+      'Parcours entretien, KPIs, compétences, langues, formations & timeline',
+      'Perso · CV Entretien',
+      '#1E3A8A',
+      { route: 'cv-profile', cvTab: 'cv' },
+      'cv curriculum vitae alberto ottaviani entretien experience rectimo aviation la biolle savoie solidworks cegid pmi access anglais b2'
+    )
+  );
+
+  for (const sit of ENGINEERING_SITUATIONS) {
+    const kpiBlob = sit.kpis.map((k) => `${k.value} ${k.label}`).join(' ');
+    entries.push(
+      makeEntry(
+        `cv-sit-${sit.id}`,
+        `Situation ${sit.number}/8 · ${sit.title}`,
+        `${sit.period} · ${sit.roleAtTime} · Pôle ${sit.cluster}`,
+        'Compétences · VAE UTT',
+        '#0F766E',
+        { route: 'cv-profile', cvTab: 'situations', situationId: sit.id },
+        `${sit.tagline} ${sit.keyTakeaway} ${kpiBlob} ${sit.methodsAndSkills.join(' ')} ${sit.academicReview.notions}`
+      )
+    );
+  }
+
+  for (const blk of UTT_BLOCKS) {
+    entries.push(
+      makeEntry(
+        `utt-block-${blk.code}`,
+        `Bloc UTT ${blk.code} · ${blk.title}`,
+        `${blk.subtitle} — Référentiel Ingénieur RNCP 37743`,
+        'Référentiel UTT',
+        blk.colorHex,
+        { route: 'cv-profile', cvTab: 'situations' },
+        `vae utt genie industriel rncp 37743 bloc ${blk.code} ${blk.title} ${blk.subtitle}`
       )
     );
   }

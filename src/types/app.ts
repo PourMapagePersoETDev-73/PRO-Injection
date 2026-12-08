@@ -9,6 +9,7 @@ export type BuiltinRouteId =
   | 'nozzle-heating-bench'
   | 'safety-stock'
   | 'modeler-3d'
+  | 'injection-3d'
   | 'planner'
   | 'operations'
   | 'my-scope'
@@ -16,6 +17,7 @@ export type BuiltinRouteId =
   | 'company'
   | 'company-finance'
   | 'industry-40'
+  | 'cv-profile'
   | 'custom-app';
 
 export type AppCategory = 'Ingénierie' | 'Calcul' | '3D & CAO' | 'Gestion' | 'Mes ajouts';

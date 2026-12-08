@@ -11,10 +11,12 @@ import { CustomAppView } from './components/CustomAppView';
 import { DilatationView } from './components/DilatationView';
 import { Industry40View } from './components/Industry40View';
 import { InteractiveProductView } from './components/InteractiveProductView';
+import { BumperInjection3DView } from './components/BumperInjection3DView';
 import { LauncherView } from './components/LauncherView';
 import { Modeler3DView } from './components/Modeler3DView';
 import { MyRolePerimeterView } from './components/MyRolePerimeterView';
 import { OperationsHubView, type HubTab } from './components/OperationsHubView';
+import { PersonalCvView, type PersonalCvTabId } from './components/PersonalCvView';
 import { PlannerView } from './components/PlannerView';
 import { ThermoBarView } from './components/thermobar/ThermoBarView';
 import { TorqueCalcView } from './components/calculators/TorqueCalcView';
@@ -95,13 +97,15 @@ function parseUrlState(): {
     appParam === 'nozzle-heating-bench' ||
     appParam === 'safety-stock' ||
     appParam === 'modeler-3d' ||
+    appParam === 'injection-3d' ||
     appParam === 'planner' ||
     appParam === 'operations' ||
     appParam === 'my-scope' ||
     appParam === 'methodology' ||
     appParam === 'company' ||
     appParam === 'company-finance' ||
-    appParam === 'industry-40'
+    appParam === 'industry-40' ||
+    appParam === 'cv-profile'
   ) {
     return { route: appParam, customAppId: null, standalone };
   }
@@ -186,6 +190,11 @@ export default function App() {
     tab?: 'flow' | 'library';
     conceptId?: string;
     scenarioId?: string;
+    nonce?: number;
+  }>({});
+  const [cvInitialNav, setCvInitialNav] = useState<{
+    tab?: PersonalCvTabId;
+    situationId?: string;
     nonce?: number;
   }>({});
 
@@ -324,6 +333,12 @@ export default function App() {
     } else if (target.route === 'company' && target.companyTab) {
       setCompanyInitialTab(target.companyTab);
       setCompanyTabNonce((n) => n + 1);
+    } else if (target.route === 'cv-profile') {
+      setCvInitialNav({
+        tab: target.cvTab ?? 'cv',
+        situationId: target.situationId,
+        nonce: Date.now() + Math.random(),
+      });
     }
     navigateTo(target.route, null, false);
   };
@@ -447,6 +462,8 @@ export default function App() {
       ? 'Stock de Sécurité Client'
       : activeRoute === 'modeler-3d'
       ? 'Modélisateur 3D Bloc Chaud'
+      : activeRoute === 'injection-3d'
+      ? 'Simulation Injection 3D · Pare-chocs'
       : activeRoute === 'operations'
       ? 'Ordonnancement, Jumeau & Flux'
       : activeRoute === 'my-scope'
@@ -459,6 +476,8 @@ export default function App() {
       ? 'Gestion d’Entreprise & Rentabilité'
       : activeRoute === 'industry-40'
       ? 'Industrie 4.0 · Capteurs & Machines'
+      : activeRoute === 'cv-profile'
+      ? 'CV Interactif & Compétences (Entretien)'
       : activeRoute === 'planner'
       ? 'Planificateur Ingénierie'
       : activeCustomApp?.title ?? 'Application';
@@ -652,8 +671,11 @@ export default function App() {
               setDilatationPreset({ tempFinalC: 260, lengthMm, label: `${label} (${lengthMm} mm)` });
               navigateTo('dilatation');
             }}
+            onOpenBumperInjection={() => navigateTo('injection-3d', null, false)}
           />
         )}
+
+        {activeRoute === 'injection-3d' && <BumperInjection3DView />}
 
         {activeRoute === 'operations' && (
           <OperationsHubView
@@ -672,6 +694,20 @@ export default function App() {
         {activeRoute === 'my-scope' && (
           <MyRolePerimeterView
             onNavigate={(route) => navigateTo(route, null, false)}
+          />
+        )}
+
+        {activeRoute === 'cv-profile' && (
+          <PersonalCvView
+            initialTab={cvInitialNav.tab}
+            initialSituationId={cvInitialNav.situationId}
+            tabNonce={cvInitialNav.nonce}
+            onNavigate={(route) => navigateTo(route, null, false)}
+            onOpenCompanyTab={(tab) => {
+              setCompanyInitialTab(tab);
+              setCompanyTabNonce((n) => n + 1);
+              navigateTo('company', null, false);
+            }}
           />
         )}
 

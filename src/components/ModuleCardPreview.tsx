@@ -41,7 +41,11 @@ function getPreviewConfig(app: LauncherAppItem): PreviewConfig {
     case 'modeler-3d':
       return {
         imageSrc: heroEngineeringImg,
-        caption: 'Scène 3D distributeur & buses',
+        caption: 'Bloc chaud · Import STL/GLB & Passerelle SW',
+      };
+    case 'injection-3d':
+      return {
+        caption: 'Presse complète & Bloc chaud 5 buses séquentielles',
       };
     case 'dilatation':
       return {
@@ -102,7 +106,11 @@ function getPreviewConfig(app: LauncherAppItem): PreviewConfig {
     case 'company':
       return {
         imageSrc: assetUrl('/assets/hotrunner/company/mery_hq.jpg'),
-        caption: 'Méry-sur-Oise · Parc CNC & ROI énergie',
+        caption: 'Méry (73) · Parc CNC & ROI énergie',
+      };
+    case 'cv-profile':
+      return {
+        caption: 'CV Entretien · VAE UTT RNCP 37743 (8 situations)',
       };
     default:
       return { caption: app.category };
@@ -231,6 +239,76 @@ function TechnicalBlueprintSvg({ app }: { app: LauncherAppItem }) {
         <rect x="148" y="68" width="136" height="14" rx="4" fill="#34d399" />
         <line x1="192" y1="14" x2="192" y2="92" stroke="#f59e0b" strokeWidth="1.5" strokeDasharray="3 3" />
         <circle cx="192" cy="53" r="4" fill="#f59e0b" />
+      </svg>
+    );
+  }
+
+  if (route === 'injection-3d') {
+    return (
+      <svg viewBox="0 0 320 128" className="w-full h-full" aria-hidden="true">
+        <defs>
+          <linearGradient id="bumperMelt" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#1e293b" />
+            <stop offset="35%" stopColor="#ea580c" />
+            <stop offset="50%" stopColor="#fb923c" />
+            <stop offset="65%" stopColor="#ea580c" />
+            <stop offset="100%" stopColor="#1e293b" />
+          </linearGradient>
+        </defs>
+        <rect width="320" height="128" fill="#07111F" />
+        {/* Mold cavity silhouette */}
+        <path
+          d="M36 74 Q64 42, 160 38 Q256 42, 284 74 L276 92 Q248 70, 160 68 Q72 70, 44 92 Z"
+          fill="url(#bumperMelt)"
+          fillOpacity="0.88"
+          stroke="#38bdf8"
+          strokeWidth="1.5"
+        />
+        {/* 5 sequential gates */}
+        {[72, 116, 160, 204, 248].map((gx, i) => (
+          <g key={gx}>
+            <line x1={gx} y1="18" x2={gx} y2="41" stroke="#fbbf24" strokeWidth="2.2" />
+            <circle cx={gx} cy="41" r={i === 2 ? 4 : 2.8} fill="#fb923c" />
+          </g>
+        ))}
+        <text x="160" y="109" fill="#cbd5e1" fontSize="9.5" fontFamily="monospace" textAnchor="middle">
+          Presse + Bloc Chaud 5 buses · PP+EPDM 230 °C
+        </text>
+      </svg>
+    );
+  }
+
+  if (route === 'cv-profile') {
+    return (
+      <svg viewBox="0 0 320 128" className="w-full h-full" aria-hidden="true">
+        <rect width="320" height="128" fill="#0B192C" />
+        <circle cx="54" cy="54" r="24" fill="#1E3A8A" stroke="#38BDF8" strokeWidth="2" />
+        <text x="54" y="60" fill="#FFFFFF" fontSize="14" fontWeight="800" textAnchor="middle">
+          AO
+        </text>
+        <text x="92" y="42" fill="#FFFFFF" fontSize="12" fontWeight="800">
+          Alberto OTTAVIANI
+        </text>
+        <text x="92" y="57" fill="#7DD3FC" fontSize="9.5" fontWeight="600">
+          Resp. Produit &amp; Industrialisation · VAE UTT
+        </text>
+        <g fontFamily="monospace" fontSize="9" fontWeight="700">
+          <rect x="92" y="68" width="52" height="18" rx="4" fill="#0F766E" />
+          <text x="118" y="80" fill="#ECFDF5" textAnchor="middle">
+            40% Flux
+          </text>
+          <rect x="150" y="68" width="52" height="18" rx="4" fill="#1D4ED8" />
+          <text x="176" y="80" fill="#EFF6FF" textAnchor="middle">
+            -45% Coût
+          </text>
+          <rect x="208" y="68" width="60" height="18" rx="4" fill="#B45309" />
+          <text x="238" y="80" fill="#FFFBEB" textAnchor="middle">
+            8 Situat.
+          </text>
+        </g>
+        <text x="160" y="110" fill="#94A3B8" fontSize="9" fontFamily="monospace" textAnchor="middle">
+          Blocs A · B · C · D · X · T — RNCP 37743
+        </text>
       </svg>
     );
   }

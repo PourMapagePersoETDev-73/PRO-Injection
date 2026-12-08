@@ -129,9 +129,9 @@ export const DEFAULT_APPS: LauncherAppItem[] = [
   {
     id: 'app-modeler-3d',
     title: 'Modélisateur 3D Bloc Chaud',
-    subtitle: 'Configurateur CAO temps réel',
+    subtitle: 'Configurateur CAO, Import 3D & Passerelle SolidWorks',
     description:
-      'Visualisation 3D interactive du distributeur, des buses séries A–D, des colliers chauffants et pointeaux avec vue éclatée et côtes dimensionnelles.',
+      'Visualisation 3D interactive du distributeur et des buses, import/export STL·GLB·OBJ·3MF et Passerelle SolidWorks (ouverture, cotes, assemblage, dessin auto).',
     category: '3D & CAO',
     icon: 'box',
     accentColor: '#0F766E',
@@ -140,6 +140,21 @@ export const DEFAULT_APPS: LauncherAppItem[] = [
     pinned: true,
     kind: 'builtin',
     createdAt: '2026-01-10T09:10:00.000Z',
+  },
+  {
+    id: 'app-injection-3d',
+    title: 'Simulation Presse & Bloc Chaud 3D',
+    subtitle: 'Presse complète en coupe + 5 buses HotRunner',
+    description:
+      'Animation 3D temps réel de toute la presse horizontale (genouillère, vis, clapet, colliers, trémie) et du vrai bloc chaud HotRunner 5 buses à obturation sur pare-chocs automobile.',
+    category: '3D & CAO',
+    icon: 'layers',
+    accentColor: '#EA580C',
+    isBuiltin: true,
+    builtinRoute: 'injection-3d',
+    pinned: true,
+    kind: 'builtin',
+    createdAt: '2026-01-10T09:11:00.000Z',
   },
   {
     id: 'app-operations',
@@ -170,6 +185,21 @@ export const DEFAULT_APPS: LauncherAppItem[] = [
     pinned: true,
     kind: 'builtin',
     createdAt: '2026-01-10T09:13:00.000Z',
+  },
+  {
+    id: 'app-cv-profile',
+    title: 'CV Interactif & Compétences (Entretien)',
+    subtitle: 'Parcours, KPIs & 8 Situations VAE Ingénieur UTT',
+    description:
+      'Espace personnel de présentation entretien d’Alberto Ottaviani : CV dynamique (1998–2026), résultats chiffrés, matrice RNCP 37743 (blocs A–T) et 8 situations industrielles prouvées.',
+    category: 'Gestion',
+    icon: 'book-open',
+    accentColor: '#1E3A8A',
+    isBuiltin: true,
+    builtinRoute: 'cv-profile',
+    pinned: true,
+    kind: 'builtin',
+    createdAt: '2026-01-10T09:13:05.000Z',
   },
   {
     id: 'app-methodology',
