@@ -11,7 +11,9 @@ import { ThreeMFLoader } from 'three/addons/loaders/3MFLoader.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { STLExporter } from 'three/addons/exporters/STLExporter.js';
 import {
+  AlertTriangle,
   Car,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Copy,
@@ -19,6 +21,7 @@ import {
   FileUp,
   Flame,
   FolderOpen,
+  Monitor,
   Play,
   RefreshCw,
   RotateCcw,
@@ -31,9 +34,11 @@ import type { ModelerPreset } from '../types/app';
 import {
   checkSolidWorksBridge,
   executeSolidWorksBridgeAction,
+  generateSilentVbsLauncher,
+  generateSolidWorksDesktopExeCSharp,
+  generateSolidWorksExeInstallerCmd,
   generateSolidWorksPowerShellBridge,
   generateSolidWorksVbaMacro,
-  generateWindowsLauncherBat,
   type SwActionKind,
   type SwBridgeStatus,
 } from '../utils/solidworksBridge';
@@ -209,15 +214,19 @@ export function Modeler3DView({
   const [swUrl, setSwUrl] = useState('http://127.0.0.1:4848');
   const [swStatus, setSwStatus] = useState<SwBridgeStatus>({
     online: false,
-    message: 'Cliquez sur « Tester connexion » si l’agent Windows est lancé.',
+    message: 'Recherche de Passerelle_HotRunner_SW.exe sur 127.0.0.1:4848...',
   });
-  const [swAction, setSwAction] = useState<SwActionKind>('create_part');
+  const [swAction, setSwAction] = useState<SwActionKind>('launch');
   const [swFilePath, setSwFilePath] = useState('C:\\HotRunner_CAO\\Buse_Serie_C.SLDPRT');
   const [swDimName, setSwDimName] = useState('D1@Esquisse1');
   const [swDimValueMm, setSwDimValueMm] = useState(125);
   const [swPartType, setSwPartType] = useState<'nozzle_body' | 'manifold_plate'>('nozzle_body');
   const [swBusy, setSwBusy] = useState(false);
-  const [swActionFeedback, setSwActionFeedback] = useState<string | null>(null);
+  const [swActionFeedback, setSwActionFeedback] = useState<{
+    text: string;
+    isError: boolean;
+  } | null>(null);
+  const [showSwAdvanced, setShowSwAdvanced] = useState(false);
 
   const canvasMountRef = useRef<HTMLDivElement>(null);
   const fileImportInputRef = useRef<HTMLInputElement>(null);
@@ -1189,12 +1198,43 @@ export function Modeler3DView({
     }
   };
 
+  // Auto-check local SolidWorks bridge when opening the SolidWorks drawer
+  useEffect(() => {
+    if (activeDrawer !== 'solidworks') return;
+    let cancelled = false;
+    checkSolidWorksBridge(swUrl).then((st) => {
+      if (!cancelled) setSwStatus(st);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeDrawer, swUrl]);
+
   const handleTestSwBridge = async () => {
     setSwBusy(true);
     setSwActionFeedback(null);
     const st = await checkSolidWorksBridge(swUrl);
     setSwStatus(st);
     setSwBusy(false);
+  };
+
+  const handleWakeSwExe = () => {
+    const a = document.createElement('a');
+    a.href = 'hotrunner-sw://start';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setSwActionFeedback({
+      text: "Signal envoyé à Passerelle_HotRunner_SW.exe. Vérification de la connexion...",
+      isError: false,
+    });
+    window.setTimeout(() => {
+      checkSolidWorksBridge(swUrl).then(setSwStatus);
+    }, 1200);
+    window.setTimeout(() => {
+      checkSolidWorksBridge(swUrl).then(setSwStatus);
+    }, 2800);
   };
 
   const handleExecuteSwAction = async () => {
@@ -1215,11 +1255,30 @@ export function Modeler3DView({
         pitchXMm: config.pitchXMm,
         pitchZMm: config.pitchZMm,
       });
-      setSwActionFeedback(res.message);
+      if (res.agentReached) {
+        setSwStatus((prev) => ({
+          online: true,
+          solidworksRunning: res.ok || prev.solidworksRunning,
+          version: res.version || prev.version,
+          message: res.ok
+            ? `Application .exe connectée · SolidWorks actif (${res.version || prev.version || 'COM'})`
+            : 'Application .exe connectée · SolidWorks a renvoyé un avertissement ci-dessous',
+        }));
+      }
+      setSwActionFeedback({ text: res.message, isError: !res.ok });
+      if (res.ok) {
+        checkSolidWorksBridge(swUrl).then(setSwStatus);
+      }
     } catch {
-      setSwActionFeedback(
-        'Agent local SolidWorks injoignable. Téléchargez et lancez HotRunner_SW_Bridge.ps1 sur votre PC Windows.'
-      );
+      setSwStatus({
+        online: false,
+        message:
+          'Application locale non détectée sur 127.0.0.1:4848. Installez ou réveillez Passerelle_HotRunner_SW.exe ci-dessous.',
+      });
+      setSwActionFeedback({
+        text: "Application locale injoignable. Cliquez sur « Installer l'app .exe » ou « Ouvrir (.exe) » ci-dessous.",
+        isError: true,
+      });
     } finally {
       setSwBusy(false);
     }
@@ -1667,7 +1726,10 @@ export function Modeler3DView({
                 type="button"
                 onClick={() => {
                   navigator.clipboard?.writeText(vbaMacroPreview);
-                  setSwActionFeedback('Code VBA copié dans le presse-papiers.');
+                  setSwActionFeedback({
+                    text: 'Code macro VBA copié dans le presse-papiers.',
+                    isError: false,
+                  });
                 }}
                 className="inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-bold bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg cursor-pointer"
               >
@@ -1677,45 +1739,113 @@ export function Modeler3DView({
             </div>
 
             {swActionFeedback && (
-              <p className="text-[11px] text-sky-200 bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2">
-                {swActionFeedback}
-              </p>
+              <div
+                className={`flex items-start gap-2 text-[11px] rounded-lg px-2.5 py-2 border ${
+                  swActionFeedback.isError
+                    ? 'bg-rose-950/60 border-rose-500/40 text-rose-200'
+                    : 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
+                }`}
+              >
+                {swActionFeedback.isError ? (
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-rose-400" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5 text-emerald-400" />
+                )}
+                <span>{swActionFeedback.text}</span>
+              </div>
             )}
 
-            <div className="pt-2 border-t border-white/10 space-y-2">
-              <p className="text-[11px] font-bold text-slate-200">
-                Installation poste Windows équipé SolidWorks (1 fois) :
-              </p>
+            <div className="pt-2.5 border-t border-white/10 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-bold text-slate-200">
+                  Application autonome Windows (.exe · sans fenêtre noire) :
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowSwAdvanced((s) => !s)}
+                  className="text-[10px] text-slate-400 hover:text-slate-200 underline cursor-pointer"
+                >
+                  {showSwAdvanced ? 'Masquer avancé' : 'Scripts / .vbs'}
+                </button>
+              </div>
+
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() =>
                     downloadTextFile(
-                      'HotRunner_SW_Bridge.ps1',
-                      generateSolidWorksPowerShellBridge(4848)
+                      'Installer_Passerelle_HotRunner_SW.cmd',
+                      generateSolidWorksExeInstallerCmd(4848)
                     )
                   }
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold bg-sky-700 hover:bg-sky-600 rounded-md cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold bg-sky-600 hover:bg-sky-500 text-white rounded-md cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>Agent COM (.ps1)</span>
+                  <span>Installer l’app .exe (1 clic)</span>
                 </button>
+
                 <button
                   type="button"
-                  onClick={() =>
-                    downloadTextFile('Lancer_Passerelle_SW.bat', generateWindowsLauncherBat())
-                  }
+                  onClick={handleWakeSwExe}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-md cursor-pointer"
                 >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Lanceur (.bat)</span>
+                  <Monitor className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Ouvrir l’app (.exe)</span>
                 </button>
               </div>
-              <p className="text-[10px] text-slate-400">
-                Placez les deux fichiers dans le même dossier sur le PC CAO, lancez{' '}
-                <span className="font-mono text-slate-200">Lancer_Passerelle_SW.bat</span>, puis
-                pilotez SolidWorks directement depuis cette fenêtre.
+
+              <p className="text-[10px] text-slate-400 leading-relaxed">
+                Double-cliquez une seule fois sur{' '}
+                <span className="font-mono text-slate-200">Installer_Passerelle_HotRunner_SW.cmd</span> :
+                il compile l’application native{' '}
+                <span className="font-mono text-emerald-300">Passerelle_HotRunner_SW.exe</span>{' '}
+                (fenêtre Windows + icône barre des tâches, zéro console CMD) sur votre Bureau.
+                Elle fonctionne ensuite de manière autonome ou avec cette page.
               </p>
+
+              {showSwAdvanced && (
+                <div className="pt-2 border-t border-white/10 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadTextFile(
+                        'Lancer_Passerelle_Silencieuse.vbs',
+                        generateSilentVbsLauncher()
+                      )
+                    }
+                    className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded cursor-pointer"
+                  >
+                    <Download className="w-3 h-3 text-sky-400" />
+                    <span>Lanceur masqué (.vbs)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadTextFile(
+                        'Passerelle_HotRunner_SW.cs',
+                        generateSolidWorksDesktopExeCSharp(4848)
+                      )
+                    }
+                    className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded cursor-pointer"
+                  >
+                    <Download className="w-3 h-3 text-emerald-400" />
+                    <span>Code C# (.cs)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadTextFile(
+                        'HotRunner_SW_Bridge.ps1',
+                        generateSolidWorksPowerShellBridge(4848)
+                      )
+                    }
+                    className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded cursor-pointer"
+                  >
+                    <Download className="w-3 h-3 text-slate-400" />
+                    <span>Script COM (.ps1)</span>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         )}

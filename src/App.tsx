@@ -12,12 +12,17 @@ import { DilatationView } from './components/DilatationView';
 import { Industry40View } from './components/Industry40View';
 import { InteractiveProductView } from './components/InteractiveProductView';
 import { BumperInjection3DView } from './components/BumperInjection3DView';
+import { JobSearchView, type JobTrackerTabId } from './components/JobSearchView';
 import { LauncherView } from './components/LauncherView';
 import { Modeler3DView } from './components/Modeler3DView';
 import { MyRolePerimeterView } from './components/MyRolePerimeterView';
 import { OperationsHubView, type HubTab } from './components/OperationsHubView';
 import { PersonalCvView, type PersonalCvTabId } from './components/PersonalCvView';
 import { PlannerView } from './components/PlannerView';
+import {
+  UnifiedCalendarView,
+  type UnifiedCalendarTabId,
+} from './components/UnifiedCalendarView';
 import { ThermoBarView } from './components/thermobar/ThermoBarView';
 import { TorqueCalcView } from './components/calculators/TorqueCalcView';
 import { TubeBendingView } from './components/calculators/TubeBendingView';
@@ -36,6 +41,11 @@ import {
   getNeedRefresh,
   subscribeNeedRefresh,
 } from './utils/appUpdate';
+import {
+  DEFAULT_CALENDAR_EVENTS,
+  DEFAULT_QUICK_MEMOS,
+  DEFAULT_TODO_ITEMS,
+} from './data/calendarGardenData';
 import { DEFAULT_INDUSTRY40_STATE } from './data/defaultIndustry40';
 import { DEFAULT_OPERATIONS_STATE } from './data/defaultOperations';
 import {
@@ -44,15 +54,20 @@ import {
   DEFAULT_PLANNER_TASKS,
   DEFAULT_STUDIES,
 } from './data/defaultWorkspace';
+import { INITIAL_JOB_OFFERS } from './data/jobSearchData';
 import type {
   BuiltinRouteId,
+  CalendarEventItem,
   Industry40State,
+  JobApplicationRecord,
   LauncherAppItem,
   ModelerPreset,
   OpsWorkspaceState,
   PlannerTask,
+  QuickMemoNote,
   SavedDilatationRecord,
   SavedProductStudy,
+  TodoNoteItem,
 } from './types/app';
 
 const STORAGE_KEYS = {
@@ -62,6 +77,10 @@ const STORAGE_KEYS = {
   tasks: 'hotrunner_tasks_v1',
   ops: 'hotrunner_ops_v1',
   industry40: 'hotrunner_i40_v1',
+  jobs: 'hotrunner_jobs_v1',
+  calendarEvents: 'hotrunner_cal_events_v1',
+  todos: 'hotrunner_todos_v1',
+  memos: 'hotrunner_memos_v1',
 } as const;
 
 function loadStored<T>(key: string, fallback: T): T {
@@ -78,14 +97,16 @@ function parseUrlState(): {
   route: BuiltinRouteId;
   customAppId: string | null;
   standalone: boolean;
+  widget: boolean;
 } {
   if (typeof window === 'undefined') {
-    return { route: 'launcher', customAppId: null, standalone: false };
+    return { route: 'launcher', customAppId: null, standalone: false, widget: false };
   }
   const params = new URLSearchParams(window.location.search);
   const appParam = params.get('app');
   const idParam = params.get('id');
   const standalone = params.get('standalone') === '1';
+  const widget = params.get('widget') === '1';
 
   if (
     appParam === 'interactive-product' ||
@@ -105,14 +126,16 @@ function parseUrlState(): {
     appParam === 'company' ||
     appParam === 'company-finance' ||
     appParam === 'industry-40' ||
-    appParam === 'cv-profile'
+    appParam === 'cv-profile' ||
+    appParam === 'job-tracker' ||
+    appParam === 'unified-calendar'
   ) {
-    return { route: appParam, customAppId: null, standalone };
+    return { route: appParam, customAppId: null, standalone, widget };
   }
   if (appParam === 'custom' && idParam) {
-    return { route: 'custom-app', customAppId: idParam, standalone };
+    return { route: 'custom-app', customAppId: idParam, standalone, widget };
   }
-  return { route: 'launcher', customAppId: null, standalone: false };
+  return { route: 'launcher', customAppId: null, standalone: false, widget: false };
 }
 
 export function buildAppUrl(
@@ -168,6 +191,18 @@ export default function App() {
   const [industry40State, setIndustry40State] = useState<Industry40State>(() =>
     loadStored(STORAGE_KEYS.industry40, DEFAULT_INDUSTRY40_STATE)
   );
+  const [jobOffers, setJobOffers] = useState<JobApplicationRecord[]>(() =>
+    loadStored(STORAGE_KEYS.jobs, INITIAL_JOB_OFFERS)
+  );
+  const [calendarEvents, setCalendarEvents] = useState<CalendarEventItem[]>(() =>
+    loadStored(STORAGE_KEYS.calendarEvents, DEFAULT_CALENDAR_EVENTS)
+  );
+  const [todos, setTodos] = useState<TodoNoteItem[]>(() =>
+    loadStored(STORAGE_KEYS.todos, DEFAULT_TODO_ITEMS)
+  );
+  const [memos, setMemos] = useState<QuickMemoNote[]>(() =>
+    loadStored(STORAGE_KEYS.memos, DEFAULT_QUICK_MEMOS)
+  );
 
   // Cross-app handoff state
   const [activeCustomAppId, setActiveCustomAppId] = useState<string | null>(
@@ -197,6 +232,11 @@ export default function App() {
     situationId?: string;
     nonce?: number;
   }>({});
+  const [jobInitialTab, setJobInitialTab] = useState<JobTrackerTabId>('ranking');
+  const [jobTabNonce, setJobTabNonce] = useState(0);
+  const [calendarInitialTab, setCalendarInitialTab] =
+    useState<UnifiedCalendarTabId>('calendar');
+  const [calendarTabNonce, setCalendarTabNonce] = useState(0);
 
   // Add/Edit app modal state
   const [addModalOpen, setAddModalOpen] = useState(false);
@@ -292,6 +332,38 @@ export default function App() {
     }
   }, [industry40State]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.jobs, JSON.stringify(jobOffers));
+    } catch {
+      // ignore
+    }
+  }, [jobOffers]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.calendarEvents, JSON.stringify(calendarEvents));
+    } catch {
+      // ignore
+    }
+  }, [calendarEvents]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.todos, JSON.stringify(todos));
+    } catch {
+      // ignore
+    }
+  }, [todos]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.memos, JSON.stringify(memos));
+    } catch {
+      // ignore
+    }
+  }, [memos]);
+
   const showToast = (msg: string) => {
     setToastMsg(msg);
     window.setTimeout(() => setToastMsg(null), 3500);
@@ -339,6 +411,12 @@ export default function App() {
         situationId: target.situationId,
         nonce: Date.now() + Math.random(),
       });
+    } else if (target.route === 'job-tracker' && target.jobTab) {
+      setJobInitialTab(target.jobTab);
+      setJobTabNonce((n) => n + 1);
+    } else if (target.route === 'unified-calendar' && target.calendarTab) {
+      setCalendarInitialTab(target.calendarTab);
+      setCalendarTabNonce((n) => n + 1);
     }
     navigateTo(target.route, null, false);
   };
@@ -386,6 +464,10 @@ export default function App() {
       studies,
       dilatationRecords,
       tasks,
+      jobOffers,
+      calendarEvents,
+      todos,
+      memos,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: 'application/json',
@@ -413,6 +495,10 @@ export default function App() {
         setDilatationRecords(parsed.dilatationRecords);
       }
       if (Array.isArray(parsed.tasks)) setTasks(parsed.tasks);
+      if (Array.isArray(parsed.jobOffers)) setJobOffers(parsed.jobOffers);
+      if (Array.isArray(parsed.calendarEvents)) setCalendarEvents(parsed.calendarEvents);
+      if (Array.isArray(parsed.todos)) setTodos(parsed.todos);
+      if (Array.isArray(parsed.memos)) setMemos(parsed.memos);
       showToast('Espace de travail importé avec succès.');
     } catch {
       showToast('Fichier JSON invalide ou incompatible.');
@@ -478,6 +564,10 @@ export default function App() {
       ? 'Industrie 4.0 · Capteurs & Machines'
       : activeRoute === 'cv-profile'
       ? 'CV Interactif & Compétences (Entretien)'
+      : activeRoute === 'job-tracker'
+      ? 'Suivi Candidatures & Analyse CV'
+      : activeRoute === 'unified-calendar'
+      ? 'Planning Unifié, Jardin & Widget PC'
       : activeRoute === 'planner'
       ? 'Planificateur Ingénierie'
       : activeCustomApp?.title ?? 'Application';
@@ -708,6 +798,45 @@ export default function App() {
               setCompanyTabNonce((n) => n + 1);
               navigateTo('company', null, false);
             }}
+          />
+        )}
+
+        {activeRoute === 'job-tracker' && (
+          <JobSearchView
+            key={`${jobInitialTab}-${jobTabNonce}`}
+            jobs={jobOffers}
+            onChangeJobs={setJobOffers}
+            initialTab={jobInitialTab}
+            onOpenSituation={(situationId) => {
+              setCvInitialNav({
+                tab: 'situations',
+                situationId,
+                nonce: Date.now() + Math.random(),
+              });
+              navigateTo('cv-profile', null, false);
+            }}
+            onOpenCalendar={() => navigateTo('unified-calendar', null, false)}
+            onResetJobs={() => {
+              setJobOffers(INITIAL_JOB_OFFERS);
+              showToast('Tableau de candidatures réinitialisé.');
+            }}
+          />
+        )}
+
+        {activeRoute === 'unified-calendar' && (
+          <UnifiedCalendarView
+            key={`${calendarInitialTab}-${calendarTabNonce}`}
+            jobs={jobOffers}
+            plannerTasks={tasks}
+            customEvents={calendarEvents}
+            onChangeCustomEvents={setCalendarEvents}
+            todos={todos}
+            onChangeTodos={setTodos}
+            memos={memos}
+            onChangeMemos={setMemos}
+            initialTab={calendarInitialTab}
+            initialWidgetMode={initialUrl.widget}
+            onOpenJobTracker={() => navigateTo('job-tracker', null, false)}
           />
         )}
 

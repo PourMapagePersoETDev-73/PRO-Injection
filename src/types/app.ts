@@ -18,6 +18,8 @@ export type BuiltinRouteId =
   | 'company-finance'
   | 'industry-40'
   | 'cv-profile'
+  | 'job-tracker'
+  | 'unified-calendar'
   | 'custom-app';
 
 export type AppCategory = 'Ingénierie' | 'Calcul' | '3D & CAO' | 'Gestion' | 'Mes ajouts';
@@ -320,3 +322,98 @@ export interface Industry40State {
   liveEnabled: boolean;
   pollIntervalSec: number;
 }
+
+export type JobApplicationStatus =
+  | 'À analyser'
+  | 'À postuler'
+  | 'Envoyée'
+  | 'À relancer'
+  | 'Entretien'
+  | 'Offre reçue'
+  | 'NÉGATIF'
+  | 'Poste pourvu'
+  | 'Hors sujet';
+
+export interface JobScoreBreakdown {
+  methodesIndus: number; // 0..10
+  caoErpStd: number; // 0..10
+  managementTerrain: number; // 0..10
+  supplyChainAchats: number; // 0..10
+  proximiteProfil: number; // 0..10
+}
+
+export interface JobApplicationRecord {
+  id: string;
+  excelOrder: number;
+  scoreSur10: number; // 0..10 (e.g. 9.5, 8.5, 8, 4)
+  compatibilitePct: number; // 0..100
+  dateAjout: string; // YYYY-MM-DD or raw display
+  entreprise: string;
+  adresse: string;
+  descriptionRapide: string;
+  distanceTemps: string;
+  poste: string;
+  descriptionPoste: string;
+  tailleEntreprise: string;
+  profilRequis: string;
+  deplacements: string;
+  autreInfo: string;
+  refAnnonce: string;
+  lienAnnonce: string;
+  contrat: string;
+  salaire: string;
+  experienceRequise: string;
+  contact: string;
+  dateEnvoi: string; // YYYY-MM-DD
+  dateRelance: string; // YYYY-MM-DD
+  dateEntretien: string; // YYYY-MM-DD
+  dateRemerciement: string; // YYYY-MM-DD
+  prochaineEtapeDate: string; // YYYY-MM-DD
+  prochaineEtapeLabel: string;
+  notes: string;
+  statut: JobApplicationStatus;
+  breakdown: JobScoreBreakdown;
+  matchingSkills: string[];
+  matchedSituationIds: string[];
+  gaps: string[];
+  pitchConseille: string;
+  source?: 'excel_initial' | 'classement_maj' | 'ia_url' | 'manuel';
+}
+
+export type CalendarEventCategory = 'emploi' | 'jardin' | 'ingenierie' | 'perso_vae';
+
+export interface CalendarEventItem {
+  id: string;
+  title: string;
+  date: string; // YYYY-MM-DD
+  time?: string; // HH:mm
+  category: CalendarEventCategory;
+  done: boolean;
+  description?: string;
+  sourceUrl?: string;
+  linkedJobId?: string;
+  linkedTaskId?: string;
+  isSystemSynced?: boolean;
+  priority?: 'high' | 'normal' | 'low';
+}
+
+export interface TodoNoteItem {
+  id: string;
+  title: string;
+  category: CalendarEventCategory;
+  priority: 'high' | 'normal' | 'low';
+  dueDate?: string;
+  done: boolean;
+  notes?: string;
+  createdAt: string;
+}
+
+export interface QuickMemoNote {
+  id: string;
+  title: string;
+  content: string;
+  category: CalendarEventCategory;
+  pinned: boolean;
+  updatedAt: string;
+}
+

@@ -29,6 +29,8 @@ export interface DeepSearchTarget {
   companyTab?: 'energy' | 'group' | 'machines' | 'g4';
   cvTab?: 'cv' | 'situations' | 'enterprise';
   situationId?: string;
+  jobTab?: 'ranking' | 'excel' | 'submit' | 'planning';
+  calendarTab?: 'calendar' | 'garden' | 'todos' | 'widget';
 }
 
 export interface DeepSearchEntry {
@@ -105,6 +107,10 @@ const ROUTE_EXTRA_KEYWORDS: Partial<Record<BuiltinRouteId, string>> = {
     'groupe hotrunner mery savoie wuhan windsor atelier parc cnc electrique hydraulique energie roi emporia kwh g4 ptfe 08 douille flow driver eumach imsa ibarmia nakamura schaublin modulflow optimax stepflow colliers coolflow',
   'cv-profile':
     'cv curriculum vitae alberto ottaviani entretien competences vae utt rncp 37743 ingenieur genie industriel rectimo aviation salon k2025 sav pologne goulotte recu buse colliers chauffants flux numerique access 52 tables solidworks cegid pmi',
+  'job-tracker':
+    'emploi candidature recherche travail offre excel suivi demarches classement compatibilite alpee etudin 3d techniwood prodways rumilly ge vernova coris alpha 3i supply chain outdoor atral antaes aktid mnd relance courrier entretien ia gemini url lien',
+  'unified-calendar':
+    'calendrier planning unifie mon jardin taille arbres verger pommiers poiriers savoie to do list notes rapides memos widget bureau windows cmd hta ics alerte relance',
 };
 
 function makeEntry(
@@ -536,6 +542,73 @@ function buildDeepSearchEntries(): DeepSearchEntry[] {
       )
     );
   }
+
+  // 10. Job Search Tracker & Unified Calendar / Garden / PC Widget
+  entries.push(
+    makeEntry(
+      'job-ranking',
+      'Classement Offres & Analyse Compatibilité CV/VAE (/10)',
+      'ALPEE 9,5 · ETUD’IN 3D 8,5 · Techniwood 8,5 · GE Vernova 8 · Masquer postes clos',
+      'Emploi · Classement',
+      '#0284C7',
+      { route: 'job-tracker', jobTab: 'ranking' },
+      'classement offres emploi alpee etudin 3d techniwood prodways ge vernova coris alpha 3i supply chain outdoor atral compatibilite cv vae'
+    ),
+    makeEntry(
+      'job-excel',
+      'Tableau Suivi Démarches Excel FT/VAE + Export CSV',
+      'Colonnes complètes (entreprise, distance, salaire, envoi, relance, entretien, statut)',
+      'Emploi · Excel',
+      '#0F766E',
+      { route: 'job-tracker', jobTab: 'excel' },
+      'suivi demarches excel tableau candidatures aktid mnd cts kali antaes mecalac pfeiffer celeros csv'
+    ),
+    makeEntry(
+      'job-submit-ai',
+      'Soumettre Nouvelle Offre (Lien Internet ou Texte + Analyse IA)',
+      'Extraction automatique des colonnes, score /10 vs CV Alberto et situations UTT liées',
+      'Emploi · IA Gemini',
+      '#2563EB',
+      { route: 'job-tracker', jobTab: 'submit' },
+      'soumettre offre lien url copier coller analyse ia gemini compatibilite cv'
+    ),
+    makeEntry(
+      'job-alerts',
+      'Planning Envois Courriers & Alertes de Relance',
+      'Suivi J+7, emails de remerciement, entretiens et synchronisation calendrier',
+      'Emploi · Relances',
+      '#D97706',
+      { route: 'job-tracker', jobTab: 'planning' },
+      'planning envoi courrier alerte relance remerciement entretien france travail'
+    ),
+    makeEntry(
+      'cal-unified',
+      'Calendrier Unifié (Emploi + Mon Jardin + Ingénierie + VAE)',
+      'Vue mensuelle, échéances 14 jours et synchronisation automatique',
+      'Planning · Unifié',
+      '#0B192C',
+      { route: 'unified-calendar', calendarTab: 'calendar' },
+      'calendrier planning unifie emploi relances jardin taille arbres vae utt ics'
+    ),
+    makeEntry(
+      'cal-garden',
+      'Mon Jardin · Calendrier Taille des Arbres (Savoie)',
+      'Connecté à pourmapagepersoetdev-73.github.io/mon-jardin/ + import JSON/ICS',
+      'Planning · Jardin',
+      '#059669',
+      { route: 'unified-calendar', calendarTab: 'garden' },
+      'mon jardin taille arbres verger pommiers poiriers cerisiers bouillie bordelaise savoie'
+    ),
+    makeEntry(
+      'cal-todos-widget',
+      'To-Do List, Notes Rapides & Widgets Bureau Windows (.CMD / .HTA)',
+      'Tâches prioritaires, mémos épinglés et lanceur Widget PC autonome',
+      'Planning · Widget PC',
+      '#4338CA',
+      { route: 'unified-calendar', calendarTab: 'widget' },
+      'to do list notes rapides memos widget bureau windows pc cmd hta compact'
+    )
+  );
 
   return entries;
 }

@@ -112,6 +112,14 @@ function getPreviewConfig(app: LauncherAppItem): PreviewConfig {
       return {
         caption: 'CV Entretien · VAE UTT RNCP 37743 (8 situations)',
       };
+    case 'job-tracker':
+      return {
+        caption: 'Classement /10 · Excel FT/VAE · Analyse IA & Relances',
+      };
+    case 'unified-calendar':
+      return {
+        caption: 'Calendrier Emploi · Mon Jardin · To-Do & Widget PC',
+      };
     default:
       return { caption: app.category };
   }
@@ -309,6 +317,62 @@ function TechnicalBlueprintSvg({ app }: { app: LauncherAppItem }) {
         <text x="160" y="110" fill="#94A3B8" fontSize="9" fontFamily="monospace" textAnchor="middle">
           Blocs A · B · C · D · X · T — RNCP 37743
         </text>
+      </svg>
+    );
+  }
+
+  if (route === 'job-tracker') {
+    return (
+      <svg viewBox="0 0 320 128" className="w-full h-full" aria-hidden="true">
+        <rect width="320" height="128" fill="#07111F" />
+        <g fontFamily="monospace" fontSize="9.5" fontWeight="700">
+          <rect x="18" y="18" width="284" height="22" rx="4" fill="#0F223D" stroke="#38BDF8" />
+          <text x="28" y="32" fill="#34D399">1 · ALPEE Méthodes Prod</text>
+          <text x="292" y="32" fill="#38BDF8" textAnchor="end">9,5 / 10</text>
+
+          <rect x="18" y="45" width="284" height="22" rx="4" fill="#0F223D" stroke="#334155" />
+          <text x="28" y="59" fill="#E2E8F0">2 · ETUD&apos;IN 3D Projets</text>
+          <text x="292" y="59" fill="#7DD3FC" textAnchor="end">8,5 / 10</text>
+
+          <rect x="18" y="72" width="284" height="22" rx="4" fill="#0F223D" stroke="#334155" />
+          <text x="28" y="86" fill="#E2E8F0">3 · ALPEE Logistiques</text>
+          <text x="292" y="86" fill="#7DD3FC" textAnchor="end">8,5 / 10</text>
+        </g>
+        <text x="160" y="112" fill="#94A3B8" fontSize="9" fontFamily="monospace" textAnchor="middle">
+          Excel Suivi + Analyse IA URL/Texte + Alertes Relance
+        </text>
+      </svg>
+    );
+  }
+
+  if (route === 'unified-calendar') {
+    return (
+      <svg viewBox="0 0 320 128" className="w-full h-full" aria-hidden="true">
+        <rect width="320" height="128" fill="#07111F" />
+        <rect x="18" y="18" width="166" height="84" rx="6" fill="#0F223D" stroke="#334155" />
+        <text x="28" y="34" fill="#38BDF8" fontSize="9.5" fontFamily="monospace" fontWeight="700">
+          CALENDRIER UNIFIÉ
+        </text>
+        <rect x="28" y="43" width="144" height="14" rx="3" fill="#0369A1" fillOpacity="0.45" />
+        <text x="34" y="53" fill="#E0F2FE" fontSize="8.5" fontFamily="monospace">
+          Relance ALPEE / ETUD&apos;IN 3D
+        </text>
+        <rect x="28" y="62" width="144" height="14" rx="3" fill="#059669" fillOpacity="0.45" />
+        <text x="34" y="72" fill="#D1FAE5" fontSize="8.5" fontFamily="monospace">
+          Mon Jardin · Taille fruitiers
+        </text>
+        <rect x="28" y="81" width="144" height="14" rx="3" fill="#B45309" fillOpacity="0.45" />
+        <text x="34" y="91" fill="#FEF3C7" fontSize="8.5" fontFamily="monospace">
+          Livret 2 VAE UTT
+        </text>
+
+        <rect x="194" y="18" width="108" height="84" rx="6" fill="#13233B" stroke="#10B981" />
+        <text x="204" y="34" fill="#34D399" fontSize="9" fontFamily="monospace" fontWeight="700">
+          WIDGET PC + TO-DO
+        </text>
+        <text x="204" y="53" fill="#CBD5E1" fontSize="8.5" fontFamily="monospace">[ ] Relancer offres</text>
+        <text x="204" y="69" fill="#CBD5E1" fontSize="8.5" fontFamily="monospace">[ ] Taille pommiers</text>
+        <text x="204" y="85" fill="#CBD5E1" fontSize="8.5" fontFamily="monospace">[x] Export .CMD/.HTA</text>
       </svg>
     );
   }

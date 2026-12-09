@@ -134,15 +134,25 @@ export const APP_POLE_GROUPS: AppPoleGroup[] = [
   },
   {
     id: 'perso',
-    title: 'Espace Personnel · CV Entretien & VAE UTT',
+    title: 'Espace Personnel · CV, Candidatures & Planning',
     shortNavLabel: 'Perso & CV',
-    description: 'CV interactif d’Alberto Ottaviani, référentiel UTT (8 situations) & périmètre',
+    description: 'CV entretien, suivi candidatures IA, planning unifié Mon Jardin & Widget PC',
     accentColor: '#1E3A8A',
     routes: [
       {
         route: 'cv-profile',
         navLabel: 'CV Interactif & Compétences',
         subtitle: 'Présentation entretien, KPIs & 8 situations VAE',
+      },
+      {
+        route: 'job-tracker',
+        navLabel: 'Suivi Candidatures & Analyse CV',
+        subtitle: 'Excel FT/VAE, classement /10, IA URL & relances',
+      },
+      {
+        route: 'unified-calendar',
+        navLabel: 'Planning Unifié, Jardin & Widget',
+        subtitle: 'Emploi, taille arbres, To-Do & Widget PC',
       },
       {
         route: 'my-scope',
