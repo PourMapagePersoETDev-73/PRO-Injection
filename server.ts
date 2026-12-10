@@ -171,7 +171,8 @@ async function startServer() {
     let fetchedPageText = '';
     let urlWarning = '';
 
-    if (rawUrl) {
+    // Only fetch the URL remotely when the user has NOT already pasted ad text
+    if (rawUrl && rawText.length < 20) {
       const safeUrl = isSafePublicHttpUrl(rawUrl);
       if (!safeUrl) {
         res.status(400).json({
@@ -219,11 +220,7 @@ async function startServer() {
     }
 
     const todayStr = new Date().toISOString().slice(0, 10);
-
-    try {
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: `Date du jour : ${todayStr}
+    const promptContents = `Date du jour : ${todayStr}
 ${ALBERTO_CV_CONTEXT}
 
 URL fournie : ${rawUrl || 'Aucune'}
@@ -233,110 +230,148 @@ ${fetchedPageText || '(aucun)'}
 Texte collé par l'utilisateur :
 ${rawText || '(aucun)'}
 
-Analyse cette offre d'emploi par rapport au profil d'Alberto OTTAVIANI, remplis toutes les colonnes du tableau de suivi Excel et évalue objectivement la compatibilité sur 10 (par pas de 0.5) et en %. Si le salaire n'est pas mentionné dans l'annonce, laisse le champ salaire vide ("").`,
-        config: {
-          systemInstruction:
-            "Tu es un expert en recrutement industriel et accompagnement carrière en Savoie/Haute-Savoie. Analyse l'offre avec rigueur factuelle face au CV d'Alberto Ottaviani. Sois exigeant sur l'adéquation technique (mécanique/indus/méthodes/supply chain vs électronique pure/hors-sujet) et géographique depuis La Biolle (73410). N'invente jamais de salaire s'il n'est pas écrit dans l'offre (renvoie une chaîne vide). Réponds uniquement selon le schéma JSON demandé.",
-          responseMimeType: 'application/json',
-          responseSchema: {
+Analyse cette offre d'emploi par rapport au profil d'Alberto OTTAVIANI, remplis toutes les colonnes du tableau de suivi Excel et évalue objectivement la compatibilité sur 10 (par pas de 0.5) et en %.
+Règles strictes d'extraction :
+- Extrais IMPÉRATIVEMENT le salaire exact s'il figure dans le texte (ex. "De 45 000 € à 50 000 € par an" -> "45 - 50 k€/an", ou la valeur exacte écrite). Laisse "" uniquement si aucun montant n'est mentionné.
+- Extrais la ville/code postal exact (ex. "Rumilly (74)") et recalcule distanceTemps depuis La Biolle (73410).`;
+
+    const requestConfig = {
+      systemInstruction:
+        "Tu es un expert en recrutement industriel et accompagnement carrière en Savoie/Haute-Savoie. Analyse l'offre avec rigueur factuelle face au CV d'Alberto Ottaviani. Sois exigeant sur l'adéquation technique (mécanique/indus/méthodes/supply chain vs électronique pure/hors-sujet) et géographique depuis La Biolle (73410). Extrais fidèlement chaque information présente dans le texte (salaire, ville, contrat, entreprise, intitulé) sans inventer de salaire absent. Réponds uniquement selon le schéma JSON demandé.",
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          entreprise: { type: Type.STRING },
+          adresse: { type: Type.STRING },
+          descriptionRapide: { type: Type.STRING },
+          distanceTemps: {
+            type: Type.STRING,
+            description: 'Estimation depuis La Biolle 73410, ex: "19 km / 22 min"',
+          },
+          poste: { type: Type.STRING },
+          descriptionPoste: { type: Type.STRING },
+          tailleEntreprise: { type: Type.STRING },
+          profilRequis: { type: Type.STRING },
+          deplacements: { type: Type.STRING },
+          autreInfo: { type: Type.STRING },
+          refAnnonce: { type: Type.STRING },
+          contrat: { type: Type.STRING },
+          salaire: {
+            type: Type.STRING,
+            description:
+              'Salaire exact extrait du texte (ex: "45 - 50 k€/an"). Vide "" uniquement si absent.',
+          },
+          experienceRequise: { type: Type.STRING },
+          contact: { type: Type.STRING },
+          scoreSur10: {
+            type: Type.NUMBER,
+            description: 'Note de compatibilité entre 0 et 10 (pas de 0.5, ex: 8.5)',
+          },
+          compatibilitePct: {
+            type: Type.INTEGER,
+            description: 'Pourcentage entier 0..100 cohérent avec scoreSur10',
+          },
+          breakdown: {
             type: Type.OBJECT,
             properties: {
-              entreprise: { type: Type.STRING },
-              adresse: { type: Type.STRING },
-              descriptionRapide: { type: Type.STRING },
-              distanceTemps: {
-                type: Type.STRING,
-                description: 'Estimation depuis La Biolle 73410, ex: "25 km / 25 min"',
-              },
-              poste: { type: Type.STRING },
-              descriptionPoste: { type: Type.STRING },
-              tailleEntreprise: { type: Type.STRING },
-              profilRequis: { type: Type.STRING },
-              deplacements: { type: Type.STRING },
-              autreInfo: { type: Type.STRING },
-              refAnnonce: { type: Type.STRING },
-              contrat: { type: Type.STRING },
-              salaire: { type: Type.STRING },
-              experienceRequise: { type: Type.STRING },
-              contact: { type: Type.STRING },
-              scoreSur10: {
-                type: Type.NUMBER,
-                description: 'Note de compatibilité entre 0 et 10 (pas de 0.5, ex: 8.5)',
-              },
-              compatibilitePct: {
-                type: Type.INTEGER,
-                description: 'Pourcentage entier 0..100 cohérent avec scoreSur10',
-              },
-              breakdown: {
-                type: Type.OBJECT,
-                properties: {
-                  methodesIndus: { type: Type.NUMBER },
-                  caoErpStd: { type: Type.NUMBER },
-                  managementTerrain: { type: Type.NUMBER },
-                  supplyChainAchats: { type: Type.NUMBER },
-                  proximiteProfil: { type: Type.NUMBER },
-                },
-                required: [
-                  'methodesIndus',
-                  'caoErpStd',
-                  'managementTerrain',
-                  'supplyChainAchats',
-                  'proximiteProfil',
-                ],
-              },
-              matchingSkills: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-              },
-              matchedSituationIds: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-                description: 'IDs parmi sit-1 à sit-8 les plus pertinents pour l entretien',
-              },
-              gaps: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-              },
-              pitchConseille: { type: Type.STRING },
+              methodesIndus: { type: Type.NUMBER },
+              caoErpStd: { type: Type.NUMBER },
+              managementTerrain: { type: Type.NUMBER },
+              supplyChainAchats: { type: Type.NUMBER },
+              proximiteProfil: { type: Type.NUMBER },
             },
             required: [
-              'entreprise',
-              'adresse',
-              'descriptionRapide',
-              'distanceTemps',
-              'poste',
-              'descriptionPoste',
-              'contrat',
-              'salaire',
-              'scoreSur10',
-              'compatibilitePct',
-              'breakdown',
-              'matchingSkills',
-              'matchedSituationIds',
-              'gaps',
-              'pitchConseille',
+              'methodesIndus',
+              'caoErpStd',
+              'managementTerrain',
+              'supplyChainAchats',
+              'proximiteProfil',
             ],
           },
+          matchingSkills: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
+          matchedSituationIds: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+            description: 'IDs parmi sit-1 à sit-8 les plus pertinents pour l entretien',
+          },
+          gaps: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
+          pitchConseille: { type: Type.STRING },
         },
-      });
+        required: [
+          'entreprise',
+          'adresse',
+          'descriptionRapide',
+          'distanceTemps',
+          'poste',
+          'descriptionPoste',
+          'contrat',
+          'salaire',
+          'scoreSur10',
+          'compatibilitePct',
+          'breakdown',
+          'matchingSkills',
+          'matchedSituationIds',
+          'gaps',
+          'pitchConseille',
+        ],
+      },
+    };
 
-      const jsonText = (response.text ?? '').trim();
-      if (!jsonText) {
-        res.status(502).json({ error: 'Réponse vide du modèle Gemini.' });
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const modelsToTry = [
+      'gemini-4-hydrogen',
+      'gemini-4-hydrogen',
+      'gemini-3.5-flash-lite',
+    ];
+
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt < modelsToTry.length; attempt++) {
+      const model = modelsToTry[attempt];
+      try {
+        if (attempt > 0) {
+          await sleep(700 * attempt);
+        }
+        const response = await ai.models.generateContent({
+          model,
+          contents: promptContents,
+          config: requestConfig,
+        });
+
+        const jsonText = (response.text ?? '').trim();
+        if (!jsonText) {
+          lastErr = new Error('Réponse vide du modèle Gemini.');
+          continue;
+        }
+        const parsed = JSON.parse(jsonText);
+        res.json({
+          ok: true,
+          urlWarning: urlWarning || undefined,
+          analysis: parsed,
+        });
         return;
+      } catch (err) {
+        lastErr = err;
+        const msg = err instanceof Error ? err.message : String(err);
+        const isTransient =
+          /503|UNAVAILABLE|429|RESOURCE_EXHAUSTED|overloaded|high demand|timeout/i.test(msg);
+        if (!isTransient && attempt === 0) {
+          break;
+        }
       }
-      const parsed = JSON.parse(jsonText);
-      res.json({
-        ok: true,
-        urlWarning: urlWarning || undefined,
-        analysis: parsed,
-      });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Erreur inconnue Gemini';
-      res.status(500).json({
-        error: `Erreur lors de l'analyse Gemini : ${msg}`,
-      });
     }
+
+    const finalMsg =
+      lastErr instanceof Error ? lastErr.message : 'Erreur inconnue Gemini';
+    res.status(502).json({
+      error: `Le service d'analyse IA est temporairement saturé (503). Réessayez dans quelques secondes ou modifiez les champs directement. Détail : ${finalMsg}`,
+    });
   });
 
   app.get('/api/calendar/sync-garden', async (_req, res) => {

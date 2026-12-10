@@ -361,6 +361,12 @@ export function JobSearchView({
       minute: '2-digit',
     });
     setHasUnsavedEdit(false);
+    if (showRescanBox && rescanText.trim().length >= 15) {
+      setSavedNotice(
+        `Modifications enregistrées à ${nowTime}. Pensez à cliquer sur « Analyser ce texte » ci-dessous pour extraire salaire et lieu du texte collé.`
+      );
+      return;
+    }
     setSavedNotice(
       contextLabel
         ? `${contextLabel} enregistré à ${nowTime}`
@@ -475,16 +481,23 @@ export function JobSearchView({
         if (res.status === 422 || payload.needsManualText) {
           setShowRescanBox(true);
           setRescanNeedsManualText(true);
+          setRescanError(null);
+        } else {
+          setRescanNeedsManualText(false);
+          if (textToScan) {
+            setShowRescanBox(true);
+          }
+          setRescanError(
+            payload.error ||
+              `Erreur serveur (${res.status}) lors de l'analyse IA. Réessayez dans un instant.`
+          );
         }
-        setRescanError(
-          payload.error ||
-            'Page inaccessible automatiquement. Copiez-collez le texte de l’annonce ci-dessous pour analyser et mettre à jour le classement.'
-        );
         return;
       }
 
       const a = payload.analysis;
       if (!a || typeof a.poste !== 'string') {
+        setRescanNeedsManualText(false);
         setRescanError("Réponse d'analyse invalide reçue du serveur.");
         return;
       }
@@ -495,11 +508,21 @@ export function JobSearchView({
         Math.min(100, Math.round(Number(a.compatibilitePct) || scoreNum * 10))
       );
 
+      const rawSalaire = typeof a.salaire === 'string' ? a.salaire.trim() : '';
+      const isSalaryPlaceholder =
+        !rawSalaire ||
+        /^(à négocier|non précisé|non renseigné|non mentionné|non spécifié|n\/a|-)$/i.test(
+          rawSalaire
+        );
+      const nextSalaire = !isSalaryPlaceholder ? rawSalaire : job.salaire;
+      const nextAdresse = a.adresse?.trim() || job.adresse;
+      const nextDistance = a.distanceTemps?.trim() || job.distanceTemps;
+
       updateJob(job.id, {
-        entreprise: a.entreprise || job.entreprise,
-        poste: a.poste || job.poste,
-        adresse: a.adresse || job.adresse,
-        distanceTemps: a.distanceTemps || job.distanceTemps,
+        entreprise: a.entreprise?.trim() || job.entreprise,
+        poste: a.poste?.trim() || job.poste,
+        adresse: nextAdresse,
+        distanceTemps: nextDistance,
         descriptionRapide: a.descriptionRapide || job.descriptionRapide,
         descriptionPoste: a.descriptionPoste || job.descriptionPoste,
         tailleEntreprise: a.tailleEntreprise || job.tailleEntreprise,
@@ -507,9 +530,8 @@ export function JobSearchView({
         deplacements: a.deplacements || job.deplacements,
         autreInfo: a.autreInfo || job.autreInfo,
         refAnnonce: a.refAnnonce || job.refAnnonce,
-        contrat: a.contrat || job.contrat,
-        salaire:
-          a.salaire && a.salaire !== 'À négocier' ? a.salaire : job.salaire,
+        contrat: a.contrat?.trim() || job.contrat,
+        salaire: nextSalaire,
         experienceRequise: a.experienceRequise || job.experienceRequise,
         contact: a.contact || job.contact,
         scoreSur10: scoreNum,
@@ -537,16 +559,24 @@ export function JobSearchView({
       setHasUnsavedEdit(false);
       setShowRescanBox(false);
       setRescanNeedsManualText(false);
+      setRescanError(null);
       setRescanText('');
+      const updatedSummary = [
+        !isSalaryPlaceholder ? `Salaire : ${nextSalaire}` : null,
+        a.adresse?.trim() ? `Lieu : ${nextAdresse}` : null,
+        `Score : ${formatScore(scoreNum)}/10`,
+      ]
+        .filter(Boolean)
+        .join(' · ');
       setRescanSuccess(
-        `Analyse IA terminée : fiche complétée, compatibilité mise à jour à ${formatScore(scoreNum)}/10 et classement actualisé.`
+        `Analyse IA terminée (${updatedSummary}). Fiche et classement enregistrés.`
       );
-      setSavedNotice(`Compatibilité (${formatScore(scoreNum)}/10) enregistrée`);
+      setSavedNotice(`Mise à jour IA enregistrée (${updatedSummary})`);
     } catch {
       setShowRescanBox(true);
-      setRescanNeedsManualText(true);
+      setRescanNeedsManualText(false);
       setRescanError(
-        "Impossible de joindre le serveur d'analyse. Vous pouvez coller le texte ci-dessous ou modifier les champs manuellement."
+        "Impossible de joindre le serveur d'analyse. Vérifiez votre connexion ou modifiez les champs manuellement."
       );
     } finally {
       setIsRescanning(false);
@@ -623,7 +653,13 @@ export function JobSearchView({
         refAnnonce: a.refAnnonce || '',
         lienAnnonce: submitUrl.trim(),
         contrat: a.contrat || 'CDI',
-        salaire: a.salaire && a.salaire !== 'À négocier' ? a.salaire : '',
+        salaire:
+          a.salaire &&
+          !/^(à négocier|non précisé|non renseigné|non mentionné|non spécifié|n\/a|-)$/i.test(
+            a.salaire.trim()
+          )
+            ? a.salaire.trim()
+            : '',
         experienceRequise: a.experienceRequise || '',
         contact: a.contact || '',
         dateEnvoi: '',
@@ -1637,6 +1673,11 @@ export function JobSearchView({
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
                             Scan IA...
                           </>
+                        ) : showRescanBox && rescanText.trim().length >= 15 ? (
+                          <>
+                            <Sparkles className="w-3.5 h-3.5" />
+                            Analyser texte (IA)
+                          </>
                         ) : (
                           <>
                             <Sparkles className="w-3.5 h-3.5" />
@@ -1663,21 +1704,30 @@ export function JobSearchView({
                       </div>
                     )}
 
-                    {(showRescanBox || rescanError) && (
+                    {rescanError && (
+                      <div className="p-2.5 bg-red-50 border border-red-300 rounded-lg text-xs text-red-800 font-bold flex items-start gap-1.5">
+                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+                        <span>{rescanError}</span>
+                      </div>
+                    )}
+
+                    {(showRescanBox || rescanNeedsManualText) && (
                       <div
                         className={`p-3 rounded-lg border space-y-2 ${
-                          rescanNeedsManualText || rescanError
+                          rescanNeedsManualText
                             ? 'bg-amber-50/80 border-amber-300'
                             : 'bg-slate-50 border-slate-200'
                         }`}
                       >
-                        {rescanError && (
-                          <p className="text-xs font-bold text-amber-900">{rescanError}</p>
+                        {rescanNeedsManualText && (
+                          <p className="text-xs font-bold text-amber-900">
+                            Page inaccessible automatiquement. Copiez-collez le texte de l’annonce ci-dessous puis cliquez sur « Analyser ce texte & Mettre à jour classement ».
+                          </p>
                         )}
                         <p className="text-[11px] text-slate-700">
                           {rescanNeedsManualText
-                            ? 'Page inaccessible automatiquement : ouvrez l’annonce, sélectionnez le texte (Ctrl+A puis Ctrl+C) et collez-le ci-dessous pour que l’IA récupère les infos, recalcule la compatibilité et mette à jour le classement :'
-                            : 'Collez le texte de l’annonce ci-dessous pour extraire les champs et recalculer la compatibilité CV/VAE et le classement :'}
+                            ? 'Ouvrez l’annonce (bouton Ouvrir), sélectionnez le texte (Ctrl+A puis Ctrl+C) et collez-le ici :'
+                            : 'Collez le texte de l’annonce ci-dessous pour extraire salaire, lieu, contrat et recalculer la compatibilité CV/VAE :'}
                         </p>
                         <textarea
                           rows={5}
@@ -1702,7 +1752,11 @@ export function JobSearchView({
                             type="button"
                             disabled={isRescanning || !rescanText.trim()}
                             onClick={() => handleRescanSelectedJob(selectedJob)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-[#0B192C] hover:bg-slate-800 disabled:opacity-50 text-white rounded-lg cursor-pointer"
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold disabled:opacity-50 text-white rounded-lg cursor-pointer transition-colors ${
+                              rescanText.trim().length >= 15
+                                ? 'bg-emerald-600 hover:bg-emerald-700 shadow-sm'
+                                : 'bg-[#0B192C] hover:bg-slate-800'
+                            }`}
                           >
                             {isRescanning ? (
                               <>
