@@ -330,6 +330,8 @@ export type JobApplicationStatus =
   | 'À relancer'
   | 'Entretien'
   | 'Offre reçue'
+  | 'En pause / Plus tard'
+  | 'Pas intéressé'
   | 'NÉGATIF'
   | 'Poste pourvu'
   | 'Hors sujet';

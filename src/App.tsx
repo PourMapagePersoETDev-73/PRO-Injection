@@ -77,7 +77,7 @@ const STORAGE_KEYS = {
   tasks: 'hotrunner_tasks_v1',
   ops: 'hotrunner_ops_v1',
   industry40: 'hotrunner_i40_v1',
-  jobs: 'hotrunner_jobs_v1',
+  jobs: 'hotrunner_jobs_v2',
   calendarEvents: 'hotrunner_cal_events_v1',
   todos: 'hotrunner_todos_v1',
   memos: 'hotrunner_memos_v1',

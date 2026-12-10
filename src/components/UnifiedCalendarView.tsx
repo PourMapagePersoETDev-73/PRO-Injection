@@ -27,7 +27,7 @@ import {
   generatePcWidgetLauncherCmd,
   MON_JARDIN_URL,
 } from '../data/calendarGardenData';
-import { isJobClosedStatus } from '../data/jobSearchData';
+import { isJobClosedStatus, isJobSnoozedOrIgnoredStatus } from '../data/jobSearchData';
 import type {
   CalendarEventCategory,
   CalendarEventItem,
@@ -211,7 +211,7 @@ export function UnifiedCalendarView({
 
     // Derive Job Search mailing, follow-up & interview dates
     for (const j of jobs) {
-      if (isJobClosedStatus(j.statut)) continue;
+      if (isJobClosedStatus(j.statut) || isJobSnoozedOrIgnoredStatus(j.statut)) continue;
       if (j.dateEnvoi) {
         merged.push({
           id: `job-sent-${j.id}`,
@@ -594,7 +594,95 @@ export function UnifiedCalendarView({
           </button>
         </div>
 
-        <div className="p-4 space-y-4 max-h-[80vh] overflow-y-auto">
+        <div className="p-4 space-y-4 max-h-[82vh] overflow-y-auto">
+          {/* Mini Visual Calendar (Live-synced) */}
+          <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                onClick={handlePrevMonth}
+                aria-label="Mois précédent"
+                className="p-1 text-slate-300 hover:text-white hover:bg-slate-800 rounded cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <span className="text-xs font-extrabold text-white">
+                {MONTH_NAMES_FR[viewMonth]} {viewYear}
+              </span>
+              <button
+                type="button"
+                onClick={handleNextMonth}
+                aria-label="Mois suivant"
+                className="p-1 text-slate-300 hover:text-white hover:bg-slate-800 rounded cursor-pointer"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-7 text-center text-[10px] font-bold text-slate-500">
+              {WEEKDAYS_FR.map((w) => (
+                <div key={`w-${w}`}>{w[0]}</div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-7 gap-1">
+              {monthCells.map((cell, idx) => {
+                if (!cell.iso || !cell.dayNum) {
+                  return <div key={`wm-empty-${idx}`} className="h-7" />;
+                }
+                const dayEvs = eventsByDate.get(cell.iso) ?? [];
+                const isSelected = cell.iso === selectedDate;
+                const isToday = cell.iso === todayIso;
+                return (
+                  <button
+                    key={`wm-${cell.iso}`}
+                    type="button"
+                    onClick={() => setSelectedDate(cell.iso!)}
+                    className={`h-7 rounded flex flex-col items-center justify-center text-[11px] font-bold tabular-nums transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-sky-600 text-white'
+                        : isToday
+                        ? 'bg-slate-800 text-sky-300 border border-sky-500/60'
+                        : 'text-slate-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    <span className="leading-none">{cell.dayNum}</span>
+                    {dayEvs.length > 0 && (
+                      <span className="flex gap-0.5 mt-0.5">
+                        {dayEvs.slice(0, 3).map((ev) => (
+                          <span
+                            key={`dot-${ev.id}`}
+                            className="w-1 h-1 rounded-full"
+                            style={{
+                              backgroundColor: isSelected
+                                ? '#FFFFFF'
+                                : CALENDAR_CATEGORY_META[ev.category].colorHex,
+                            }}
+                          />
+                        ))}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Selected day items inside mini widget */}
+            <div className="pt-2 border-t border-slate-800 space-y-1">
+              <p className="text-[10px] font-mono font-bold text-sky-400">
+                {selectedDate} · {selectedDayEvents.length} événement(s)
+              </p>
+              {selectedDayEvents.slice(0, 3).map((ev) => (
+                <p key={`wd-${ev.id}`} className="text-[11px] text-slate-200 truncate">
+                  • {ev.title}
+                </p>
+              ))}
+              {selectedDayEvents.length === 0 && (
+                <p className="text-[11px] text-slate-500">Rien de planifié ce jour.</p>
+              )}
+            </div>
+          </div>
+
           {/* Urgent & Upcoming */}
           <div className="space-y-2">
             <h2 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
@@ -1429,67 +1517,90 @@ export function UnifiedCalendarView({
 
       {/* TAB 4: WIDGETS BUREAU WINDOWS / PC */}
       {activeTab === 'widget' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3 flex flex-col justify-between">
-            <div className="space-y-2">
-              <h2 className="text-sm font-extrabold text-slate-950">
-                1. Mode Widget Web Compact (immédiat)
-              </h2>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Affiche le mini-tableau de bord (alertes 14 jours, ajout To-Do, mémos épinglés et
-                accès Mon Jardin) dans un format compact 420 px prêt à épingler sur le côté de
-                votre écran.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setCompactWidgetMode(true)}
-              className="w-full py-2.5 text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white rounded-lg cursor-pointer"
-            >
-              Activer la vue Widget Compact
-            </button>
+        <div className="space-y-4">
+          <div className="bg-white border border-slate-200 rounded-xl p-4">
+            <h2 className="text-sm font-extrabold text-slate-950">
+              3 formats au choix (une seule option suffit)
+            </h2>
+            <p className="text-xs text-slate-600 mt-1">
+              Les options <strong>A</strong> et <strong>B</strong> affichent le mini-calendrier
+              visuel, les alertes 14 jours, la To-Do list et vos mémos en{' '}
+              <strong>synchronisation temps réel</strong> avec Emploi, Mon Jardin et Ingénierie.
+              L’option <strong>C</strong> sert uniquement de copie figée hors connexion.
+            </p>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3 flex flex-col justify-between">
-            <div className="space-y-2">
-              <h2 className="text-sm font-extrabold text-slate-950">
-                2. Raccourci Fenêtre Widget Windows (.CMD)
-              </h2>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Télécharge un petit lanceur <span className="font-mono">.cmd</span> à poser sur
-                votre Bureau Windows : un double-clic ouvre ce planning dans une fenêtre flottante
-                sans barre d’adresse (Edge/Chrome App), synchronisée en direct.
-              </p>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3 flex flex-col justify-between">
+              <div className="space-y-2">
+                <p className="text-[11px] font-mono font-bold text-sky-700">
+                  Option A · Synchronisé en direct
+                </p>
+                <h3 className="text-sm font-extrabold text-slate-950">
+                  Mode Widget Web Compact (dans le navigateur)
+                </h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Réduit cette page au format mini-widget (420 px) avec le{' '}
+                  <strong>mini-calendrier cliquable</strong>, les alertes, la To-Do rapide et vos
+                  mémos épinglés.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCompactWidgetMode(true)}
+                className="w-full py-2.5 text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white rounded-lg cursor-pointer"
+              >
+                Activer la vue Widget Compact
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={handleDownloadWidgetCmd}
-              className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 text-xs font-bold bg-[#0B192C] hover:bg-slate-800 text-white rounded-lg cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5 text-sky-400" />
-              Télécharger Widget_Planning_Alberto.cmd
-            </button>
-          </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3 flex flex-col justify-between">
-            <div className="space-y-2">
-              <h2 className="text-sm font-extrabold text-slate-950">
-                3. Widget Bureau Windows Autonome (.HTA)
-              </h2>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Génère une mini-application Windows native (<span className="font-mono">.hta</span>)
-                qui fonctionne même hors connexion sur votre Bureau avec vos prochaines relances,
-                tâches Jardin, To-Do rapide et mémos épinglés.
-              </p>
+            <div className="bg-white border border-sky-300 rounded-xl p-5 space-y-3 flex flex-col justify-between">
+              <div className="space-y-2">
+                <p className="text-[11px] font-mono font-bold text-emerald-700">
+                  Option B (Recommandée) · Synchronisé en direct
+                </p>
+                <h3 className="text-sm font-extrabold text-slate-950">
+                  Raccourci Fenêtre Widget Windows (.CMD)
+                </h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Télécharge un raccourci à poser sur le Bureau Windows : un double-clic ouvre le
+                  mini-widget (mini-calendrier + alertes + To-Do + mémos) dans sa propre fenêtre
+                  flottante Edge/Chrome, reliée en direct à tous vos calendriers.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleDownloadWidgetCmd}
+                className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 text-xs font-bold bg-[#0B192C] hover:bg-slate-800 text-white rounded-lg cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-sky-400" />
+                Télécharger Widget_Planning_Alberto.cmd
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={handleDownloadOfflineHta}
-              className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 text-xs font-bold border border-slate-300 hover:bg-slate-50 text-slate-900 rounded-lg cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5 text-emerald-600" />
-              Télécharger Widget_Notes_ToDo_Bureau.hta
-            </button>
+
+            <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3 flex flex-col justify-between">
+              <div className="space-y-2">
+                <p className="text-[11px] font-mono font-bold text-slate-500">
+                  Option C · Instantané hors-ligne (non synchronisé après export)
+                </p>
+                <h3 className="text-sm font-extrabold text-slate-950">
+                  Widget Bureau Autonome (.HTA)
+                </h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Exporte une fenêtre Windows autonome sans navigateur avec une photo de vos
+                  échéances, To-Do et mémos du jour. Utile hors connexion, mais ne se met pas à
+                  jour automatiquement si vous modifiez vos offres ensuite.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleDownloadOfflineHta}
+                className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 text-xs font-bold border border-slate-300 hover:bg-slate-50 text-slate-900 rounded-lg cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-emerald-600" />
+                Télécharger Widget_Notes_ToDo_Bureau.hta
+              </button>
+            </div>
           </div>
         </div>
       )}
