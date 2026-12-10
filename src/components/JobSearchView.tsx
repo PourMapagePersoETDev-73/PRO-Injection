@@ -21,6 +21,7 @@ import {
   PauseCircle,
   Plus,
   RotateCcw,
+  Save,
   Search,
   Send,
   Sparkles,
@@ -201,6 +202,16 @@ export function JobSearchView({
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [selectedJobId, setSelectedJobId] = useState<string>(jobs[0]?.id ?? '');
   const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const [hasUnsavedEdit, setHasUnsavedEdit] = useState(false);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+
+  // Selected job AI rescan (URL or pasted text fallback)
+  const [showRescanBox, setShowRescanBox] = useState(false);
+  const [rescanText, setRescanText] = useState('');
+  const [isRescanning, setIsRescanning] = useState(false);
+  const [rescanError, setRescanError] = useState<string | null>(null);
+  const [rescanNeedsManualText, setRescanNeedsManualText] = useState(false);
+  const [rescanSuccess, setRescanSuccess] = useState<string | null>(null);
 
   // Target companies watch state
   const [companyFilter, setCompanyFilter] = useState<CompanyBucketFilter>('all');
@@ -222,6 +233,7 @@ export function JobSearchView({
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   const [analyzeWarning, setAnalyzeWarning] = useState<string | null>(null);
+  const [submitNeedsManualText, setSubmitNeedsManualText] = useState(false);
   const [lastCreatedJobId, setLastCreatedJobId] = useState<string | null>(null);
 
   // Manual entry state
@@ -332,15 +344,43 @@ export function JobSearchView({
     );
   }, [jobs, rankedJobs, selectedJobId]);
 
+  const selectJob = (id: string) => {
+    setSelectedJobId(id);
+    setShowRescanBox(false);
+    setRescanText('');
+    setRescanError(null);
+    setRescanNeedsManualText(false);
+    setRescanSuccess(null);
+  };
+
+  const handleSaveExplicit = (contextLabel?: string) => {
+    onChangeJobs([...jobs]);
+    onChangeCompanies([...companies]);
+    const nowTime = new Date().toLocaleTimeString('fr-FR', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    setHasUnsavedEdit(false);
+    setSavedNotice(
+      contextLabel
+        ? `${contextLabel} enregistré à ${nowTime}`
+        : `Modifications enregistrées à ${nowTime}`
+    );
+  };
+
   const updateJob = (id: string, patch: Partial<JobApplicationRecord>) => {
     onChangeJobs(jobs.map((j) => (j.id === id ? { ...j, ...patch } : j)));
+    setHasUnsavedEdit(true);
+    setSavedNotice(null);
   };
 
   const deleteJob = (id: string) => {
     onChangeJobs(jobs.filter((j) => j.id !== id));
     if (selectedJobId === id) {
-      setSelectedJobId('');
+      selectJob('');
     }
+    setHasUnsavedEdit(false);
+    setSavedNotice('Offre supprimée');
   };
 
   const handleToggleIgnoreJob = (job: JobApplicationRecord) => {
@@ -402,10 +442,122 @@ export function JobSearchView({
     setConfirmClearAll(false);
   };
 
+  const handleRescanSelectedJob = async (
+    job: JobApplicationRecord,
+    overrideText?: string
+  ) => {
+    const urlToScan = job.lienAnnonce.trim();
+    const textToScan = (overrideText ?? rescanText).trim();
+    setRescanError(null);
+    setRescanSuccess(null);
+
+    if (!urlToScan && !textToScan) {
+      setShowRescanBox(true);
+      setRescanNeedsManualText(true);
+      setRescanError(
+        'Ajoutez un lien internet d’annonce ci-dessus ou collez directement le texte de l’annonce ci-dessous.'
+      );
+      return;
+    }
+
+    setIsRescanning(true);
+    try {
+      const res = await fetch('/api/jobs/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          url: urlToScan,
+          rawText: textToScan,
+        }),
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 422 || payload.needsManualText) {
+          setShowRescanBox(true);
+          setRescanNeedsManualText(true);
+        }
+        setRescanError(
+          payload.error ||
+            'Page inaccessible automatiquement. Copiez-collez le texte de l’annonce ci-dessous pour analyser et mettre à jour le classement.'
+        );
+        return;
+      }
+
+      const a = payload.analysis;
+      if (!a || typeof a.poste !== 'string') {
+        setRescanError("Réponse d'analyse invalide reçue du serveur.");
+        return;
+      }
+
+      const scoreNum = Math.max(0, Math.min(10, Number(a.scoreSur10) || job.scoreSur10));
+      const pctNum = Math.max(
+        0,
+        Math.min(100, Math.round(Number(a.compatibilitePct) || scoreNum * 10))
+      );
+
+      updateJob(job.id, {
+        entreprise: a.entreprise || job.entreprise,
+        poste: a.poste || job.poste,
+        adresse: a.adresse || job.adresse,
+        distanceTemps: a.distanceTemps || job.distanceTemps,
+        descriptionRapide: a.descriptionRapide || job.descriptionRapide,
+        descriptionPoste: a.descriptionPoste || job.descriptionPoste,
+        tailleEntreprise: a.tailleEntreprise || job.tailleEntreprise,
+        profilRequis: a.profilRequis || job.profilRequis,
+        deplacements: a.deplacements || job.deplacements,
+        autreInfo: a.autreInfo || job.autreInfo,
+        refAnnonce: a.refAnnonce || job.refAnnonce,
+        contrat: a.contrat || job.contrat,
+        salaire:
+          a.salaire && a.salaire !== 'À négocier' ? a.salaire : job.salaire,
+        experienceRequise: a.experienceRequise || job.experienceRequise,
+        contact: a.contact || job.contact,
+        scoreSur10: scoreNum,
+        compatibilitePct: pctNum,
+        breakdown: {
+          methodesIndus: Number(a.breakdown?.methodesIndus) || job.breakdown.methodesIndus,
+          caoErpStd: Number(a.breakdown?.caoErpStd) || job.breakdown.caoErpStd,
+          managementTerrain:
+            Number(a.breakdown?.managementTerrain) || job.breakdown.managementTerrain,
+          supplyChainAchats:
+            Number(a.breakdown?.supplyChainAchats) || job.breakdown.supplyChainAchats,
+          proximiteProfil:
+            Number(a.breakdown?.proximiteProfil) || job.breakdown.proximiteProfil,
+        },
+        matchingSkills: Array.isArray(a.matchingSkills)
+          ? a.matchingSkills
+          : job.matchingSkills,
+        matchedSituationIds: Array.isArray(a.matchedSituationIds)
+          ? a.matchedSituationIds
+          : job.matchedSituationIds,
+        gaps: Array.isArray(a.gaps) ? a.gaps : job.gaps,
+        pitchConseille: a.pitchConseille || job.pitchConseille,
+      });
+
+      setHasUnsavedEdit(false);
+      setShowRescanBox(false);
+      setRescanNeedsManualText(false);
+      setRescanText('');
+      setRescanSuccess(
+        `Analyse IA terminée : fiche complétée, compatibilité mise à jour à ${formatScore(scoreNum)}/10 et classement actualisé.`
+      );
+      setSavedNotice(`Compatibilité (${formatScore(scoreNum)}/10) enregistrée`);
+    } catch {
+      setShowRescanBox(true);
+      setRescanNeedsManualText(true);
+      setRescanError(
+        "Impossible de joindre le serveur d'analyse. Vous pouvez coller le texte ci-dessous ou modifier les champs manuellement."
+      );
+    } finally {
+      setIsRescanning(false);
+    }
+  };
+
   const handleAnalyzeWithAi = async (e: React.FormEvent) => {
     e.preventDefault();
     setAnalyzeError(null);
     setAnalyzeWarning(null);
+    setSubmitNeedsManualText(false);
 
     if (!submitUrl.trim() && !submitText.trim()) {
       setAnalyzeError("Collez un lien d'annonce ou le texte complet de l'offre.");
@@ -424,6 +576,9 @@ export function JobSearchView({
       });
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (res.status === 422 || payload.needsManualText) {
+          setSubmitNeedsManualText(true);
+        }
         setAnalyzeError(
           payload.error || `Erreur serveur HTTP ${res.status} lors de l'analyse.`
         );
@@ -642,10 +797,13 @@ export function JobSearchView({
 
   const updateCompany = (id: string, patch: Partial<TargetCompanyWatch>) => {
     onChangeCompanies(companies.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+    setHasUnsavedEdit(true);
+    setSavedNotice(null);
   };
 
   const deleteCompany = (id: string) => {
     onChangeCompanies(companies.filter((c) => c.id !== id));
+    setSavedNotice('Entreprise retirée et liste enregistrée');
   };
 
   const handleAddCompany = (e: React.FormEvent) => {
@@ -1051,7 +1209,7 @@ export function JobSearchView({
                     return (
                       <tr
                         key={job.id}
-                        onClick={() => setSelectedJobId(job.id)}
+                        onClick={() => selectJob(job.id)}
                         className={`cursor-pointer transition-colors align-top ${
                           isSelected
                             ? 'bg-sky-50/90'
@@ -1300,19 +1458,40 @@ export function JobSearchView({
 
                 {/* Inline Editor: Offer Details, Link & Salary */}
                 <div className="border-t border-slate-200 pt-4 space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="text-xs font-extrabold uppercase tracking-wide text-slate-500">
                       Modifier l’offre, le salaire & le lien internet
                     </h4>
-                    <button
-                      type="button"
-                      onClick={() => deleteJob(selectedJob.id)}
-                      className="inline-flex items-center gap-1 text-[11px] font-bold text-red-600 hover:underline cursor-pointer"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                      Supprimer cette offre
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleSaveExplicit('Fiche')}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg cursor-pointer transition-colors whitespace-nowrap ${
+                          hasUnsavedEdit
+                            ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                            : 'bg-[#0B192C] hover:bg-slate-800 text-white'
+                        }`}
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        {hasUnsavedEdit ? 'Enregistrer les modifs' : 'Enregistrer'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteJob(selectedJob.id)}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-red-600 hover:underline cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        Supprimer
+                      </button>
+                    </div>
                   </div>
+
+                  {savedNotice && (
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{savedNotice}</span>
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                     <div>
@@ -1415,13 +1594,27 @@ export function JobSearchView({
                     </div>
                   </div>
 
-                  {/* Job URL Field + Open Link Button */}
-                  <div className="text-xs">
-                    <label className="block font-semibold text-slate-600 mb-1">
-                      Lien internet de l’annonce (URL)
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <div className="relative flex-1">
+                  {/* Job URL Field + Open Link + AI Scan Button + Inaccessible Fallback */}
+                  <div className="text-xs space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="block font-semibold text-slate-600">
+                        Lien internet de l’annonce (URL)
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowRescanBox((v) => !v);
+                          setRescanError(null);
+                        }}
+                        className="text-[11px] font-bold text-sky-700 hover:underline cursor-pointer"
+                      >
+                        {showRescanBox
+                          ? 'Masquer zone texte'
+                          : 'Coller le texte de l’annonce (IA)'}
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="relative flex-1 min-w-[200px]">
                         <Link2 className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                         <input
                           type="url"
@@ -1433,6 +1626,24 @@ export function JobSearchView({
                           className="w-full pl-8 pr-2.5 py-1.5 border border-slate-300 rounded-lg focus:outline-none focus:border-sky-500"
                         />
                       </div>
+                      <button
+                        type="button"
+                        disabled={isRescanning}
+                        onClick={() => handleRescanSelectedJob(selectedJob)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white rounded-lg shrink-0 whitespace-nowrap cursor-pointer"
+                      >
+                        {isRescanning ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            Scan IA...
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="w-3.5 h-3.5" />
+                            Scanner le lien (IA)
+                          </>
+                        )}
+                      </button>
                       {selectedJob.lienAnnonce.trim() && (
                         <a
                           href={sanitizeExternalUrl(selectedJob.lienAnnonce)}
@@ -1444,6 +1655,70 @@ export function JobSearchView({
                         </a>
                       )}
                     </div>
+
+                    {rescanSuccess && (
+                      <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800 font-bold flex items-center gap-1.5">
+                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                        <span>{rescanSuccess}</span>
+                      </div>
+                    )}
+
+                    {(showRescanBox || rescanError) && (
+                      <div
+                        className={`p-3 rounded-lg border space-y-2 ${
+                          rescanNeedsManualText || rescanError
+                            ? 'bg-amber-50/80 border-amber-300'
+                            : 'bg-slate-50 border-slate-200'
+                        }`}
+                      >
+                        {rescanError && (
+                          <p className="text-xs font-bold text-amber-900">{rescanError}</p>
+                        )}
+                        <p className="text-[11px] text-slate-700">
+                          {rescanNeedsManualText
+                            ? 'Page inaccessible automatiquement : ouvrez l’annonce, sélectionnez le texte (Ctrl+A puis Ctrl+C) et collez-le ci-dessous pour que l’IA récupère les infos, recalcule la compatibilité et mette à jour le classement :'
+                            : 'Collez le texte de l’annonce ci-dessous pour extraire les champs et recalculer la compatibilité CV/VAE et le classement :'}
+                        </p>
+                        <textarea
+                          rows={5}
+                          value={rescanText}
+                          onChange={(e) => setRescanText(e.target.value)}
+                          placeholder="Collez ici le descriptif complet du poste, missions, lieu, salaire, profil requis..."
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-sky-500"
+                        />
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowRescanBox(false);
+                              setRescanError(null);
+                              setRescanNeedsManualText(false);
+                            }}
+                            className="text-[11px] font-bold text-slate-600 hover:underline cursor-pointer"
+                          >
+                            Fermer
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isRescanning || !rescanText.trim()}
+                            onClick={() => handleRescanSelectedJob(selectedJob)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-[#0B192C] hover:bg-slate-800 disabled:opacity-50 text-white rounded-lg cursor-pointer"
+                          >
+                            {isRescanning ? (
+                              <>
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                Analyse en cours...
+                              </>
+                            ) : (
+                              <>
+                                <Sparkles className="w-3.5 h-3.5" />
+                                Analyser ce texte & Mettre à jour classement
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -1682,6 +1957,26 @@ export function JobSearchView({
                         className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg focus:outline-none focus:border-sky-500"
                       />
                     </div>
+
+                    <div className="pt-2 flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-slate-500">
+                        {hasUnsavedEdit
+                          ? 'Modifications en attente de validation'
+                          : savedNotice || 'Sauvegarde locale active'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleSaveExplicit('Fiche & jalons')}
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg cursor-pointer transition-colors ${
+                          hasUnsavedEdit
+                            ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                            : 'bg-[#0B192C] hover:bg-slate-800 text-white'
+                        }`}
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        Enregistrer
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -1834,6 +2129,23 @@ export function JobSearchView({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {savedNotice && (
+                <span className="text-xs font-bold text-emerald-700 px-2">
+                  {savedNotice}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => handleSaveExplicit('Tableau Excel')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg cursor-pointer ${
+                  hasUnsavedEdit
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                    : 'border border-slate-300 bg-white hover:bg-slate-100 text-slate-800'
+                }`}
+              >
+                <Save className="w-3.5 h-3.5" />
+                Enregistrer
+              </button>
               <button
                 type="button"
                 onClick={handleDownloadCsv}
@@ -2202,27 +2514,47 @@ export function JobSearchView({
 
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-slate-700">
-                Lien internet de l’annonce (URL)
+                1. Lien internet de l’annonce (URL) — scan IA automatique
               </label>
               <input
                 type="url"
                 value={submitUrl}
-                onChange={(e) => setSubmitUrl(e.target.value)}
+                onChange={(e) => {
+                  setSubmitUrl(e.target.value);
+                  setSubmitNeedsManualText(false);
+                }}
                 placeholder="https://www.hellowork.com/... ou https://candidat.francetravail.fr/..."
                 className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-sky-500"
               />
             </div>
 
+            {submitNeedsManualText && (
+              <div className="p-3 bg-amber-50 border border-amber-300 rounded-lg text-xs text-amber-900 space-y-1">
+                <p className="font-extrabold">
+                  Page inaccessible automatiquement (protection anti-robot ou connexion requise)
+                </p>
+                <p>
+                  Ouvrez le lien dans votre navigateur, faites <strong>Ctrl+A</strong> puis{' '}
+                  <strong>Ctrl+C</strong>, collez le texte dans le cadre ci-dessous et cliquez sur{' '}
+                  <strong>« Analyser le texte collé & classer »</strong>. Le lien URL sera conservé.
+                </p>
+              </div>
+            )}
+
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-slate-700">
-                Ou copier-coller le texte de l’offre (recommandé si LinkedIn/Indeed bloque l’accès)
+                2. Texte complet de l’annonce (automatique si page lisible, ou à coller si page protégée)
               </label>
               <textarea
                 rows={8}
                 value={submitText}
                 onChange={(e) => setSubmitText(e.target.value)}
                 placeholder="Collez ici l’intitulé du poste, l’entreprise, le lieu, les missions, le profil recherché et le salaire..."
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-sky-500"
+                className={`w-full px-3 py-2 text-xs border rounded-lg focus:outline-none focus:border-sky-500 ${
+                  submitNeedsManualText
+                    ? 'border-amber-400 bg-amber-50/30 ring-2 ring-amber-200'
+                    : 'border-slate-300'
+                }`}
               />
             </div>
 
@@ -2236,7 +2568,7 @@ export function JobSearchView({
               Planifier automatiquement une échéance d’envoi à J+2 dans le planning
             </label>
 
-            {analyzeError && (
+            {analyzeError && !submitNeedsManualText && (
               <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 font-medium">
                 {analyzeError}
               </div>
@@ -2256,12 +2588,17 @@ export function JobSearchView({
                 {isAnalyzing ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    Analyse Gemini + CV en cours...
+                    Scan IA & calcul compatibilité en cours...
+                  </>
+                ) : submitNeedsManualText || submitText.trim() ? (
+                  <>
+                    <Sparkles className="w-4 h-4" />
+                    Analyser le texte collé, enregistrer & classer
                   </>
                 ) : (
                   <>
                     <Sparkles className="w-4 h-4" />
-                    Analyser, remplir le tableau & classer
+                    Scanner le lien, remplir le tableau & classer
                   </>
                 )}
               </button>
@@ -2270,13 +2607,13 @@ export function JobSearchView({
                 <button
                   type="button"
                   onClick={() => {
-                    setSelectedJobId(lastCreatedJobId);
+                    selectJob(lastCreatedJobId);
                     setActiveTab('ranking');
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  Offre ajoutée — Voir dans le classement
+                  Offre enregistrée — Voir dans le classement
                 </button>
               )}
             </div>
@@ -2582,6 +2919,23 @@ export function JobSearchView({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {savedNotice && (
+                  <span className="text-xs font-bold text-emerald-700 px-1">
+                    {savedNotice}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleSaveExplicit('Entreprises à suivre')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg cursor-pointer whitespace-nowrap ${
+                    hasUnsavedEdit
+                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                      : 'border border-slate-300 bg-white hover:bg-slate-100 text-slate-800'
+                  }`}
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  Enregistrer
+                </button>
                 <button
                   type="button"
                   onClick={() => setShowAddCompanyForm((v) => !v)}

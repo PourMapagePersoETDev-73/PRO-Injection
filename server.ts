@@ -54,7 +54,35 @@ function isSafePublicHttpUrl(rawUrl: string): URL | null {
 }
 
 function stripHtmlToText(html: string): string {
-  return html
+  const extras: string[] = [];
+
+  // Extract page title and meta descriptions
+  const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  if (titleMatch?.[1]) {
+    extras.push(`Titre page : ${titleMatch[1].replace(/\s+/g, ' ').trim()}`);
+  }
+  const metaDescRegex =
+    /<meta[^>]+(?:name|property)=["'](?:description|og:title|og:description)["'][^>]+content=["']([^"']+)["'][^>]*>/gi;
+  let mMeta: RegExpExecArray | null;
+  while ((mMeta = metaDescRegex.exec(html)) !== null) {
+    if (mMeta[1]?.trim()) extras.push(mMeta[1].trim());
+  }
+
+  // Extract JSON-LD JobPosting blocks before stripping script tags
+  const ldJsonRegex =
+    /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  let mLd: RegExpExecArray | null;
+  while ((mLd = ldJsonRegex.exec(html)) !== null) {
+    const rawJson = mLd[1]?.trim();
+    if (
+      rawJson &&
+      /JobPosting|hiringOrganization|jobLocation|baseSalary|employmentType/i.test(rawJson)
+    ) {
+      extras.push(`Données structurées JSON-LD :\n${rawJson.slice(0, 6000)}`);
+    }
+  }
+
+  const bodyText = html
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
     .replace(/<noscript[\s\S]*?<\/noscript>/gi, ' ')
@@ -69,6 +97,18 @@ function stripHtmlToText(html: string): string {
     .replace(/[ \t]+/g, ' ')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+
+  return [...extras, bodyText].filter(Boolean).join('\n\n').trim();
+}
+
+function looksLikeBlockedOrEmptyPage(text: string): boolean {
+  if (text.length < 180) return true;
+  const lower = text.toLowerCase();
+  const hasAntiBot =
+    /(enable javascript|cloudflare|just a moment|access denied|captcha|robot|identifiez-vous|connectez-vous pour voir|sign in to view)/i.test(
+      lower
+    );
+  return hasAntiBot && text.length < 900;
 }
 
 const ALBERTO_CV_CONTEXT = `
@@ -141,7 +181,7 @@ async function startServer() {
       }
       try {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 7500);
+        const timer = setTimeout(() => controller.abort(), 8500);
         const pageRes = await fetch(safeUrl.toString(), {
           signal: controller.signal,
           headers: {
@@ -153,25 +193,27 @@ async function startServer() {
         clearTimeout(timer);
         if (pageRes.ok) {
           const html = await pageRes.text();
-          fetchedPageText = stripHtmlToText(html).slice(0, 14000);
-          if (fetchedPageText.length < 180) {
+          fetchedPageText = stripHtmlToText(html).slice(0, 16000);
+          if (looksLikeBlockedOrEmptyPage(fetchedPageText)) {
+            fetchedPageText = '';
             urlWarning =
-              'La page contient peu de texte lisible (protection anti-robot ou chargement JS).';
+              'Page inaccessible automatiquement (protection anti-robot ou connexion requise). Copiez-collez le texte de l’annonce ci-dessous pour que l’IA l’analyse.';
           }
         } else {
-          urlWarning = `Le site a répondu HTTP ${pageRes.status} (protection anti-robot fréquente sur les jobboards).`;
+          urlWarning = `Page inaccessible automatiquement (HTTP ${pageRes.status}). Copiez-collez le texte de l’annonce ci-dessous pour que l’IA l’analyse.`;
         }
       } catch {
         urlWarning =
-          'Lecture directe du lien bloquée ou expirée ; analyse effectuée sur le texte fourni.';
+          'Page inaccessible automatiquement (site protégé ou délai dépassé). Copiez-collez le texte de l’annonce ci-dessous pour que l’IA l’analyse.';
       }
     }
 
     if (!rawText && fetchedPageText.length < 180) {
       res.status(422).json({
+        needsManualText: true,
         error:
           urlWarning ||
-          "Impossible d'extraire le contenu de ce lien (site protégé). Copiez-collez le texte de l'annonce dans le champ dédié puis relancez.",
+          "Page inaccessible automatiquement (site protégé). Copiez-collez le texte de l'annonce pour lancer l'analyse.",
       });
       return;
     }
@@ -191,10 +233,10 @@ ${fetchedPageText || '(aucun)'}
 Texte collé par l'utilisateur :
 ${rawText || '(aucun)'}
 
-Analyse cette offre d'emploi par rapport au profil d'Alberto OTTAVIANI, remplis toutes les colonnes du tableau de suivi Excel et évalue objectivement la compatibilité sur 10 (par pas de 0.5) et en %.`,
+Analyse cette offre d'emploi par rapport au profil d'Alberto OTTAVIANI, remplis toutes les colonnes du tableau de suivi Excel et évalue objectivement la compatibilité sur 10 (par pas de 0.5) et en %. Si le salaire n'est pas mentionné dans l'annonce, laisse le champ salaire vide ("").`,
         config: {
           systemInstruction:
-            "Tu es un expert en recrutement industriel et accompagnement carrière en Savoie/Haute-Savoie. Analyse l'offre avec rigueur factuelle face au CV d'Alberto Ottaviani. Sois exigeant sur l'adéquation technique (mécanique/indus/méthodes/supply chain vs électronique pure/hors-sujet) et géographique depuis La Biolle (73410). Réponds uniquement selon le schéma JSON demandé.",
+            "Tu es un expert en recrutement industriel et accompagnement carrière en Savoie/Haute-Savoie. Analyse l'offre avec rigueur factuelle face au CV d'Alberto Ottaviani. Sois exigeant sur l'adéquation technique (mécanique/indus/méthodes/supply chain vs électronique pure/hors-sujet) et géographique depuis La Biolle (73410). N'invente jamais de salaire s'il n'est pas écrit dans l'offre (renvoie une chaîne vide). Réponds uniquement selon le schéma JSON demandé.",
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
