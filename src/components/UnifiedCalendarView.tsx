@@ -34,6 +34,7 @@ import type {
   JobApplicationRecord,
   PlannerTask,
   QuickMemoNote,
+  TargetCompanyWatch,
   TodoNoteItem,
 } from '../types/app';
 
@@ -41,6 +42,7 @@ export type UnifiedCalendarTabId = 'calendar' | 'garden' | 'todos' | 'widget';
 
 interface UnifiedCalendarViewProps {
   jobs: JobApplicationRecord[];
+  watchedCompanies?: TargetCompanyWatch[];
   plannerTasks: PlannerTask[];
   customEvents: CalendarEventItem[];
   onChangeCustomEvents: (events: CalendarEventItem[]) => void;
@@ -150,6 +152,7 @@ function parseIcsOrJsonEvents(rawText: string): Array<{
 
 export function UnifiedCalendarView({
   jobs,
+  watchedCompanies = [],
   plannerTasks,
   customEvents,
   onChangeCustomEvents,
@@ -280,8 +283,25 @@ export function UnifiedCalendarView({
       });
     }
 
+    // Derive Target Company career-page check reminders
+    for (const c of watchedCompanies) {
+      if (!c.lastCheckedDate || !c.checkFrequencyDays) continue;
+      const nextCheck = addDaysIso(c.lastCheckedDate, c.checkFrequencyDays);
+      merged.push({
+        id: `comp-watch-${c.id}`,
+        title: `Veille offres carrières · ${c.name}`,
+        date: nextCheck,
+        category: 'emploi',
+        done: false,
+        sourceUrl: c.careerUrl || undefined,
+        isSystemSynced: true,
+        priority: c.favorite ? 'high' : 'normal',
+        description: `Dernière visite : ${c.lastCheckedDate} · ${c.locations || c.sector}`,
+      });
+    }
+
     return merged.sort((a, b) => a.date.localeCompare(b.date));
-  }, [customEvents, jobs, plannerTasks]);
+  }, [customEvents, jobs, plannerTasks, watchedCompanies]);
 
   const filteredEvents = useMemo(
     () => allEvents.filter((ev) => enabledCats[ev.category]),

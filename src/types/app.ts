@@ -382,6 +382,19 @@ export interface JobApplicationRecord {
   source?: 'excel_initial' | 'classement_maj' | 'ia_url' | 'manuel';
 }
 
+export interface TargetCompanyWatch {
+  id: string;
+  name: string;
+  sector: string;
+  locations: string;
+  careerUrl: string;
+  lastCheckedDate: string; // YYYY-MM-DD
+  checkFrequencyDays: number; // e.g., 7, 14, 21, 30, 60
+  whyGoodFit: string;
+  notes: string;
+  favorite?: boolean;
+}
+
 export type CalendarEventCategory = 'emploi' | 'jardin' | 'ingenierie' | 'perso_vae';
 
 export interface CalendarEventItem {

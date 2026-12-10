@@ -5,6 +5,7 @@ import {
   Award,
   Bell,
   Briefcase,
+  Building2,
   Calendar,
   Check,
   CheckCircle2,
@@ -23,6 +24,7 @@ import {
   Search,
   Send,
   Sparkles,
+  Star,
   Trash2,
   X,
   XCircle,
@@ -30,20 +32,29 @@ import {
 import { ENGINEERING_SITUATIONS } from '../data/cvProfileData';
 import {
   exportJobsToCsv,
+  getCompanyWatchStatus,
   getJobFollowUpAlert,
   isJobClosedStatus,
   isJobSentOrInProgressStatus,
   isJobSnoozedOrIgnoredStatus,
   JOB_STATUS_OPTIONS,
 } from '../data/jobSearchData';
-import type { JobApplicationRecord, JobApplicationStatus } from '../types/app';
+import type {
+  JobApplicationRecord,
+  JobApplicationStatus,
+  TargetCompanyWatch,
+} from '../types/app';
 
-export type JobTrackerTabId = 'ranking' | 'excel' | 'submit' | 'planning';
+export type JobTrackerTabId = 'ranking' | 'excel' | 'companies' | 'submit' | 'planning';
 type ApplicationBucketFilter = 'all' | 'to_apply' | 'sent';
+type CompanyBucketFilter = 'all' | 'due' | 'favorites';
 
 interface JobSearchViewProps {
   jobs: JobApplicationRecord[];
   onChangeJobs: (jobs: JobApplicationRecord[]) => void;
+  companies: TargetCompanyWatch[];
+  onChangeCompanies: (companies: TargetCompanyWatch[]) => void;
+  onResetCompanies?: () => void;
   onOpenSituation: (situationId: string) => void;
   onOpenCalendar?: () => void;
   onResetJobs?: () => void;
@@ -173,6 +184,9 @@ function getApplicationPhaseSummary(job: JobApplicationRecord): {
 export function JobSearchView({
   jobs,
   onChangeJobs,
+  companies,
+  onChangeCompanies,
+  onResetCompanies,
   onOpenSituation,
   onOpenCalendar,
   onResetJobs,
@@ -187,6 +201,19 @@ export function JobSearchView({
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [selectedJobId, setSelectedJobId] = useState<string>(jobs[0]?.id ?? '');
   const [confirmClearAll, setConfirmClearAll] = useState(false);
+
+  // Target companies watch state
+  const [companyFilter, setCompanyFilter] = useState<CompanyBucketFilter>('all');
+  const [companySearch, setCompanySearch] = useState('');
+  const [showAddCompanyForm, setShowAddCompanyForm] = useState(false);
+  const [confirmClearCompanies, setConfirmClearCompanies] = useState(false);
+  const [cName, setCName] = useState('');
+  const [cUrl, setCUrl] = useState('');
+  const [cLocations, setCLocations] = useState('');
+  const [cSector, setCSector] = useState('');
+  const [cFreq, setCFreq] = useState('14');
+  const [cLastChecked, setCLastChecked] = useState('');
+  const [cWhyGoodFit, setCWhyGoodFit] = useState('');
 
   // AI Submit state
   const [submitUrl, setSubmitUrl] = useState('');
@@ -571,6 +598,135 @@ export function JobSearchView({
       });
   }, [jobs, todayIso]);
 
+  // Target companies stats & filtered list
+  const companyStats = useMemo(() => {
+    let dueCount = 0;
+    let favCount = 0;
+    for (const c of companies) {
+      const st = getCompanyWatchStatus(c, todayIso);
+      if (st.state === 'never' || st.state === 'due') dueCount++;
+      if (c.favorite) favCount++;
+    }
+    return {
+      total: companies.length,
+      dueCount,
+      favCount,
+    };
+  }, [companies, todayIso]);
+
+  const filteredCompanies = useMemo(() => {
+    const q = companySearch.trim().toLowerCase();
+    return [...companies]
+      .filter((c) => {
+        const st = getCompanyWatchStatus(c, todayIso);
+        if (companyFilter === 'due' && st.state === 'fresh') return false;
+        if (companyFilter === 'favorites' && !c.favorite) return false;
+        if (q) {
+          const blob = `${c.name} ${c.sector} ${c.locations} ${c.whyGoodFit} ${c.notes}`.toLowerCase();
+          if (!blob.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        // Favorites first, then due/never-checked, then alphabetical
+        if (Boolean(a.favorite) !== Boolean(b.favorite)) {
+          return a.favorite ? -1 : 1;
+        }
+        const sa = getCompanyWatchStatus(a, todayIso).state;
+        const sb = getCompanyWatchStatus(b, todayIso).state;
+        const order = { due: 0, never: 1, fresh: 2 } as const;
+        if (order[sa] !== order[sb]) return order[sa] - order[sb];
+        return a.name.localeCompare(b.name, 'fr');
+      });
+  }, [companies, companyFilter, companySearch, todayIso]);
+
+  const updateCompany = (id: string, patch: Partial<TargetCompanyWatch>) => {
+    onChangeCompanies(companies.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+  };
+
+  const deleteCompany = (id: string) => {
+    onChangeCompanies(companies.filter((c) => c.id !== id));
+  };
+
+  const handleAddCompany = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cName.trim()) return;
+    const newComp: TargetCompanyWatch = {
+      id: `comp-${Date.now()}`,
+      name: cName.trim(),
+      sector: cSector.trim(),
+      locations: cLocations.trim(),
+      careerUrl: cUrl.trim(),
+      lastCheckedDate: cLastChecked,
+      checkFrequencyDays: Math.max(1, Number(cFreq) || 14),
+      whyGoodFit: cWhyGoodFit.trim(),
+      notes: '',
+      favorite: true,
+    };
+    onChangeCompanies([newComp, ...companies]);
+    setCName('');
+    setCUrl('');
+    setCLocations('');
+    setCSector('');
+    setCFreq('14');
+    setCLastChecked('');
+    setCWhyGoodFit('');
+    setShowAddCompanyForm(false);
+  };
+
+  const handleCreateJobFromCompany = (company: TargetCompanyWatch) => {
+    const nextOrder =
+      jobs.reduce((m, j) => (j.excelOrder > m ? j.excelOrder : m), 0) + 1;
+    const newId = `job-comp-${Date.now()}`;
+    const created: JobApplicationRecord = {
+      id: newId,
+      excelOrder: nextOrder,
+      scoreSur10: 8.0,
+      compatibilitePct: 80,
+      dateAjout: todayIso,
+      entreprise: company.name,
+      adresse: company.locations || 'À préciser',
+      descriptionRapide: company.sector,
+      distanceTemps: '',
+      poste: 'Offre repérée sur site carrières (à préciser)',
+      descriptionPoste: '',
+      tailleEntreprise: '',
+      profilRequis: '',
+      deplacements: '',
+      autreInfo: '',
+      refAnnonce: '',
+      lienAnnonce: company.careerUrl,
+      contrat: 'CDI',
+      salaire: '',
+      experienceRequise: '',
+      contact: '',
+      dateEnvoi: '',
+      dateRelance: '',
+      dateEntretien: '',
+      dateRemerciement: '',
+      prochaineEtapeDate: '',
+      prochaineEtapeLabel: '',
+      notes: company.whyGoodFit ? `Veille entreprise : ${company.whyGoodFit}` : '',
+      statut: 'À postuler',
+      breakdown: {
+        methodesIndus: 8,
+        caoErpStd: 8,
+        managementTerrain: 8,
+        supplyChainAchats: 7.5,
+        proximiteProfil: 8,
+      },
+      matchingSkills: ['Entreprise cible sélectionnée dans votre veille'],
+      matchedSituationIds: ['sit-1', 'sit-4'],
+      gaps: [],
+      pitchConseille: company.whyGoodFit || '',
+      source: 'manuel',
+    };
+    onChangeJobs([created, ...jobs]);
+    updateCompany(company.id, { lastCheckedDate: todayIso });
+    setSelectedJobId(newId);
+    setActiveTab('ranking');
+  };
+
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
       {/* Header Band */}
@@ -667,6 +823,14 @@ export function JobSearchView({
             {[
               { id: 'ranking' as const, label: 'Classement & Fiche Éditable', icon: Award },
               { id: 'excel' as const, label: 'Tableau Suivi Excel', icon: FileSpreadsheet },
+              {
+                id: 'companies' as const,
+                label:
+                  companyStats.dueCount > 0
+                    ? `Entreprises à suivre (${companyStats.dueCount} à voir)`
+                    : `Entreprises à suivre (${companies.length})`,
+                icon: Building2,
+              },
               { id: 'submit' as const, label: 'Soumettre Offre (Lien / Texte + IA)', icon: Sparkles },
               {
                 id: 'planning' as const,
@@ -693,52 +857,54 @@ export function JobSearchView({
           </div>
 
           {/* Base Management Buttons (Reset clean / Clear all to 0) */}
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {onResetJobs && (
-              <button
-                type="button"
-                onClick={() => {
-                  onResetJobs();
-                  setConfirmClearAll(false);
-                }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 border border-slate-200 rounded-lg cursor-pointer whitespace-nowrap"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                Restaurer base propre
-              </button>
-            )}
-
-            {jobs.length > 0 && !confirmClearAll && (
-              <button
-                type="button"
-                onClick={() => setConfirmClearAll(true)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50 border border-red-200 rounded-lg cursor-pointer whitespace-nowrap"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                Vider tout (repartir de 0)
-              </button>
-            )}
-
-            {confirmClearAll && (
-              <div className="inline-flex items-center gap-1.5 bg-red-50 border border-red-200 rounded-lg px-2 py-1">
-                <span className="text-xs font-bold text-red-800">Tout effacer ?</span>
+          {(activeTab === 'ranking' || activeTab === 'excel') && (
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {onResetJobs && (
                 <button
                   type="button"
-                  onClick={handleClearAllConfirmed}
-                  className="px-2 py-1 text-xs font-bold bg-red-600 hover:bg-red-700 text-white rounded cursor-pointer whitespace-nowrap"
+                  onClick={() => {
+                    onResetJobs();
+                    setConfirmClearAll(false);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 border border-slate-200 rounded-lg cursor-pointer whitespace-nowrap"
                 >
-                  Confirmer (0 offre)
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Restaurer base propre
                 </button>
+              )}
+
+              {jobs.length > 0 && !confirmClearAll && (
                 <button
                   type="button"
-                  onClick={() => setConfirmClearAll(false)}
-                  className="px-2 py-1 text-xs font-bold text-slate-700 hover:bg-white rounded cursor-pointer whitespace-nowrap"
+                  onClick={() => setConfirmClearAll(true)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50 border border-red-200 rounded-lg cursor-pointer whitespace-nowrap"
                 >
-                  Annuler
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Vider tout (repartir de 0)
                 </button>
-              </div>
-            )}
-          </div>
+              )}
+
+              {confirmClearAll && (
+                <div className="inline-flex items-center gap-1.5 bg-red-50 border border-red-200 rounded-lg px-2 py-1">
+                  <span className="text-xs font-bold text-red-800">Tout effacer ?</span>
+                  <button
+                    type="button"
+                    onClick={handleClearAllConfirmed}
+                    className="px-2 py-1 text-xs font-bold bg-red-600 hover:bg-red-700 text-white rounded cursor-pointer whitespace-nowrap"
+                  >
+                    Confirmer (0 offre)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearAll(false)}
+                    className="px-2 py-1 text-xs font-bold text-slate-700 hover:bg-white rounded cursor-pointer whitespace-nowrap"
+                  >
+                    Annuler
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {(activeTab === 'ranking' || activeTab === 'excel') && (
@@ -2396,6 +2562,471 @@ export function JobSearchView({
               );
             })}
           </div>
+        </div>
+      )}
+
+      {/* TAB 5: ENTREPRISES À SUIVRE (VEILLE SITES CARRIÈRES) */}
+      {activeTab === 'companies' && (
+        <div className="space-y-4">
+          {/* Toolbar */}
+          <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-extrabold text-slate-950 flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-sky-600" />
+                  Entreprises qui valent le coup — Veille sites carrières
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Gardez sous la main les liens des groupes ou PME intéressants (ex. Veolia multi-sites) et notez la date de votre dernière visite pour y revenir régulièrement.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowAddCompanyForm((v) => !v)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white rounded-lg cursor-pointer whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  {showAddCompanyForm ? 'Fermer le formulaire' : 'Ajouter une entreprise'}
+                </button>
+                {onResetCompanies && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onResetCompanies();
+                      setConfirmClearCompanies(false);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 border border-slate-200 rounded-lg cursor-pointer whitespace-nowrap"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Restaurer suggestions
+                  </button>
+                )}
+                {companies.length > 0 && !confirmClearCompanies && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearCompanies(true)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50 border border-red-200 rounded-lg cursor-pointer whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Vider liste
+                  </button>
+                )}
+                {confirmClearCompanies && (
+                  <div className="inline-flex items-center gap-1.5 bg-red-50 border border-red-200 rounded-lg px-2 py-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onChangeCompanies([]);
+                        setConfirmClearCompanies(false);
+                      }}
+                      className="px-2 py-1 text-xs font-bold bg-red-600 hover:bg-red-700 text-white rounded cursor-pointer whitespace-nowrap"
+                    >
+                      Confirmer (0)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearCompanies(false)}
+                      className="px-2 py-1 text-xs font-bold text-slate-700 hover:bg-white rounded cursor-pointer whitespace-nowrap"
+                    >
+                      Annuler
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
+              <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+                {[
+                  { id: 'all' as const, label: `Toutes (${companyStats.total})` },
+                  { id: 'due' as const, label: `À regarder (${companyStats.dueCount})` },
+                  { id: 'favorites' as const, label: `Favorites (${companyStats.favCount})` },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setCompanyFilter(f.id)}
+                    className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                      companyFilter === f.id
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="search"
+                  value={companySearch}
+                  onChange={(e) => setCompanySearch(e.target.value)}
+                  placeholder="Filtrer entreprise, ville, secteur..."
+                  className="pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-sky-500 w-64"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Add Company Form */}
+          {showAddCompanyForm && (
+            <form
+              onSubmit={handleAddCompany}
+              className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 text-xs"
+            >
+              <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-600">
+                Nouvelle entreprise à surveiller
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Nom de l’entreprise *
+                  </label>
+                  <input
+                    required
+                    type="text"
+                    value={cName}
+                    onChange={(e) => setCName(e.target.value)}
+                    placeholder="Ex: Veolia, Eiffage, Schneider..."
+                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Lien internet (page carrières / offres)
+                  </label>
+                  <input
+                    type="url"
+                    value={cUrl}
+                    onChange={(e) => setCUrl(e.target.value)}
+                    placeholder="https://recrutement.veolia.fr"
+                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Bureaux / Implantations
+                  </label>
+                  <input
+                    type="text"
+                    value={cLocations}
+                    onChange={(e) => setCLocations(e.target.value)}
+                    placeholder="Ex: Chambéry, Annecy, France..."
+                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Secteur / Activité
+                  </label>
+                  <input
+                    type="text"
+                    value={cSector}
+                    onChange={(e) => setCSector(e.target.value)}
+                    placeholder="Ex: Eau, Énergie, Industrie..."
+                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Dernière fois regardé
+                  </label>
+                  <input
+                    type="date"
+                    value={cLastChecked}
+                    onChange={(e) => setCLastChecked(e.target.value)}
+                    className="w-full px-2.5 py-1.5 font-mono border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Fréquence de rappel
+                  </label>
+                  <select
+                    value={cFreq}
+                    onChange={(e) => setCFreq(e.target.value)}
+                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white"
+                  >
+                    <option value="7">Tous les 7 jours</option>
+                    <option value="14">Tous les 14 jours</option>
+                    <option value="21">Tous les 21 jours</option>
+                    <option value="30">Tous les 30 jours</option>
+                    <option value="60">Tous les 60 jours</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Pourquoi cette entreprise vaut le coup / Postes à surveiller
+                  </label>
+                  <input
+                    type="text"
+                    value={cWhyGoodFit}
+                    onChange={(e) => setCWhyGoodFit(e.target.value)}
+                    placeholder="Ex: Des bureaux partout, postes méthodes/exploitation/projets..."
+                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddCompanyForm(false)}
+                  className="px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-1.5 text-xs font-bold bg-[#0B192C] hover:bg-slate-800 text-white rounded-lg cursor-pointer"
+                >
+                  Enregistrer l’entreprise
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Companies Empty State */}
+          {companies.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-3">
+              <p className="text-sm font-extrabold text-slate-900">
+                Aucune entreprise dans votre liste de veille
+              </p>
+              <p className="text-xs text-slate-600 max-w-md mx-auto">
+                Ajoutez vos entreprises préférées (Veolia, GE Vernova, NTN, PME locales…) pour garder leur page carrières à portée de clic et suivre la date de votre dernier passage.
+              </p>
+              <div className="flex flex-wrap justify-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowAddCompanyForm(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white rounded-lg cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Ajouter une entreprise
+                </button>
+                {onResetCompanies && (
+                  <button
+                    type="button"
+                    onClick={onResetCompanies}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-lg cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Restaurer suggestions (Veolia, GE…)
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600">
+                      <th className="py-2.5 px-2.5 w-10 text-center">Fav.</th>
+                      <th className="py-2.5 px-3 min-w-[260px]">Entreprise, Bureaux & Intérêt</th>
+                      <th className="py-2.5 px-3 min-w-[240px]">Site Carrières (Lien internet)</th>
+                      <th className="py-2.5 px-3 min-w-[240px]">Dernière visite & État</th>
+                      <th className="py-2.5 px-2.5 w-32">Fréquence</th>
+                      <th className="py-2.5 px-3 w-40 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredCompanies.map((company) => {
+                      const watch = getCompanyWatchStatus(company, todayIso);
+                      return (
+                        <tr key={company.id} className="hover:bg-slate-50/70 align-top">
+                          <td className="py-3 px-2.5 text-center">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateCompany(company.id, { favorite: !company.favorite })
+                              }
+                              title={
+                                company.favorite
+                                  ? 'Retirer des favorites'
+                                  : 'Mettre en entreprise prioritaire'
+                              }
+                              className={`p-1 rounded cursor-pointer ${
+                                company.favorite
+                                  ? 'text-amber-500 hover:text-amber-600'
+                                  : 'text-slate-300 hover:text-slate-500'
+                              }`}
+                            >
+                              <Star
+                                className="w-4 h-4"
+                                fill={company.favorite ? 'currentColor' : 'none'}
+                              />
+                            </button>
+                          </td>
+
+                          <td className="py-3 px-3 space-y-1.5">
+                            <input
+                              type="text"
+                              value={company.name}
+                              onChange={(e) =>
+                                updateCompany(company.id, { name: e.target.value })
+                              }
+                              className="w-full font-extrabold text-sm text-slate-950 bg-transparent border border-transparent hover:border-slate-200 focus:border-sky-500 focus:bg-white rounded px-1.5 py-0.5 -mx-1.5"
+                            />
+                            <input
+                              type="text"
+                              value={company.locations}
+                              onChange={(e) =>
+                                updateCompany(company.id, { locations: e.target.value })
+                              }
+                              placeholder="Bureaux / implantations..."
+                              className="w-full text-[11px] text-slate-600 bg-transparent border border-transparent hover:border-slate-200 focus:border-sky-500 focus:bg-white rounded px-1.5 py-0.5 -mx-1.5"
+                            />
+                            <input
+                              type="text"
+                              value={company.whyGoodFit}
+                              onChange={(e) =>
+                                updateCompany(company.id, { whyGoodFit: e.target.value })
+                              }
+                              placeholder="Pourquoi cette entreprise / postes à guetter..."
+                              className="w-full text-[11px] text-slate-500 bg-transparent border border-transparent hover:border-slate-200 focus:border-sky-500 focus:bg-white rounded px-1.5 py-0.5 -mx-1.5"
+                            />
+                          </td>
+
+                          <td className="py-3 px-3 space-y-1.5">
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="url"
+                                value={company.careerUrl}
+                                onChange={(e) =>
+                                  updateCompany(company.id, { careerUrl: e.target.value })
+                                }
+                                placeholder="https://..."
+                                className="w-full px-2 py-1 text-xs border border-slate-200 rounded-md bg-white focus:outline-none focus:border-sky-500"
+                              />
+                            </div>
+                            {company.careerUrl.trim() ? (
+                              <a
+                                href={sanitizeExternalUrl(company.careerUrl)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-xs font-bold text-sky-700 hover:underline"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                                Ouvrir la page offres
+                              </a>
+                            ) : (
+                              <span className="text-[11px] text-slate-400">
+                                Collez le lien carrières ci-dessus
+                              </span>
+                            )}
+                          </td>
+
+                          <td className="py-3 px-3 space-y-1.5">
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="date"
+                                value={company.lastCheckedDate}
+                                onChange={(e) =>
+                                  updateCompany(company.id, {
+                                    lastCheckedDate: e.target.value,
+                                  })
+                                }
+                                className="px-2 py-1 text-xs font-mono tabular-nums border border-slate-200 rounded-md bg-white"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateCompany(company.id, { lastCheckedDate: todayIso })
+                                }
+                                className="px-2 py-1 text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-md cursor-pointer whitespace-nowrap"
+                              >
+                                Vérifié ajd
+                              </button>
+                              {company.lastCheckedDate && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateCompany(company.id, { lastCheckedDate: '' })
+                                  }
+                                  title="Effacer la date"
+                                  className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 text-[11px] tabular-nums">
+                              <span
+                                className={`font-bold ${
+                                  watch.state === 'fresh'
+                                    ? 'text-emerald-700'
+                                    : 'text-amber-700'
+                                }`}
+                              >
+                                {watch.label}
+                              </span>
+                              {company.lastCheckedDate && (
+                                <span className="text-slate-400">
+                                  · Prochaine : {watch.nextDueDate}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+
+                          <td className="py-3 px-2.5">
+                            <select
+                              value={company.checkFrequencyDays}
+                              onChange={(e) =>
+                                updateCompany(company.id, {
+                                  checkFrequencyDays: Number(e.target.value) || 14,
+                                })
+                              }
+                              className="px-2 py-1 text-xs border border-slate-200 rounded-md bg-white"
+                            >
+                              <option value={7}>Tous les 7 j</option>
+                              <option value={14}>Tous les 14 j</option>
+                              <option value={21}>Tous les 21 j</option>
+                              <option value={30}>Tous les 30 j</option>
+                              <option value={60}>Tous les 60 j</option>
+                            </select>
+                          </td>
+
+                          <td className="py-3 px-3 text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleCreateJobFromCompany(company)}
+                                title="J’ai trouvé une offre sur leur site : l’ajouter dans mes candidatures"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold bg-[#0B192C] hover:bg-slate-800 text-white rounded-md cursor-pointer whitespace-nowrap"
+                              >
+                                <Plus className="w-3 h-3" />
+                                Offre trouvée
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => deleteCompany(company.id)}
+                                title="Supprimer cette entreprise"
+                                className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {filteredCompanies.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="py-8 text-center text-xs text-slate-500">
+                          Aucune entreprise ne correspond à votre filtre actuel.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

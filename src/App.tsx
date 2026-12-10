@@ -54,7 +54,7 @@ import {
   DEFAULT_PLANNER_TASKS,
   DEFAULT_STUDIES,
 } from './data/defaultWorkspace';
-import { INITIAL_JOB_OFFERS } from './data/jobSearchData';
+import { INITIAL_JOB_OFFERS, INITIAL_TARGET_COMPANIES } from './data/jobSearchData';
 import type {
   BuiltinRouteId,
   CalendarEventItem,
@@ -67,6 +67,7 @@ import type {
   QuickMemoNote,
   SavedDilatationRecord,
   SavedProductStudy,
+  TargetCompanyWatch,
   TodoNoteItem,
 } from './types/app';
 
@@ -78,6 +79,7 @@ const STORAGE_KEYS = {
   ops: 'hotrunner_ops_v1',
   industry40: 'hotrunner_i40_v1',
   jobs: 'hotrunner_jobs_v2',
+  targetCompanies: 'hotrunner_target_companies_v1',
   calendarEvents: 'hotrunner_cal_events_v1',
   todos: 'hotrunner_todos_v1',
   memos: 'hotrunner_memos_v1',
@@ -193,6 +195,9 @@ export default function App() {
   );
   const [jobOffers, setJobOffers] = useState<JobApplicationRecord[]>(() =>
     loadStored(STORAGE_KEYS.jobs, INITIAL_JOB_OFFERS)
+  );
+  const [targetCompanies, setTargetCompanies] = useState<TargetCompanyWatch[]>(() =>
+    loadStored(STORAGE_KEYS.targetCompanies, INITIAL_TARGET_COMPANIES)
   );
   const [calendarEvents, setCalendarEvents] = useState<CalendarEventItem[]>(() =>
     loadStored(STORAGE_KEYS.calendarEvents, DEFAULT_CALENDAR_EVENTS)
@@ -339,6 +344,17 @@ export default function App() {
       // ignore
     }
   }, [jobOffers]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        STORAGE_KEYS.targetCompanies,
+        JSON.stringify(targetCompanies)
+      );
+    } catch {
+      // ignore
+    }
+  }, [targetCompanies]);
 
   useEffect(() => {
     try {
@@ -806,6 +822,12 @@ export default function App() {
             key={`${jobInitialTab}-${jobTabNonce}`}
             jobs={jobOffers}
             onChangeJobs={setJobOffers}
+            companies={targetCompanies}
+            onChangeCompanies={setTargetCompanies}
+            onResetCompanies={() => {
+              setTargetCompanies(INITIAL_TARGET_COMPANIES);
+              showToast('Liste des entreprises à suivre réinitialisée.');
+            }}
             initialTab={jobInitialTab}
             onOpenSituation={(situationId) => {
               setCvInitialNav({
@@ -827,6 +849,7 @@ export default function App() {
           <UnifiedCalendarView
             key={`${calendarInitialTab}-${calendarTabNonce}`}
             jobs={jobOffers}
+            watchedCompanies={targetCompanies}
             plannerTasks={tasks}
             customEvents={calendarEvents}
             onChangeCustomEvents={setCalendarEvents}

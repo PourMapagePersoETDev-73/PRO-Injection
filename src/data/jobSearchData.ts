@@ -1,4 +1,8 @@
-import type { JobApplicationRecord, JobApplicationStatus } from '../types/app';
+import type {
+  JobApplicationRecord,
+  JobApplicationStatus,
+  TargetCompanyWatch,
+} from '../types/app';
 
 export const JOB_STATUS_OPTIONS: JobApplicationStatus[] = [
   'À analyser',
@@ -1381,4 +1385,150 @@ export function exportJobsToCsv(jobs: JobApplicationRecord[]): string {
   );
 
   return `\uFEFF${headers.map(esc).join(';')}\r\n${rows.join('\r\n')}`;
+}
+
+export const INITIAL_TARGET_COMPANIES: TargetCompanyWatch[] = [
+  {
+    id: 'comp-veolia',
+    name: 'Veolia',
+    sector: 'Eau, Énergie, Déchets & Services Industriels',
+    locations: 'Bureaux & sites partout (Chambéry, Aix-les-Bains, Annecy, Rhône-Alpes & France)',
+    careerUrl: 'https://recrutement.veolia.fr',
+    lastCheckedDate: '',
+    checkFrequencyDays: 14,
+    whyGoodFit:
+      'Grand groupe multi-sites très implanté localement : postes Responsable Exploitation / Maintenance, Chef de Projet Travaux / Industrialisation, Méthodes & Achats Techniques.',
+    notes: 'Filtrer sur Savoie (73) / Haute-Savoie (74) ou mobilité Rhône-Alpes.',
+    favorite: true,
+  },
+  {
+    id: 'comp-ge-vernova',
+    name: 'GE Vernova (Grid Solutions)',
+    sector: 'Énergie & Équipements Haute Tension',
+    locations: 'Aix-les-Bains (73) — à 15 min de La Biolle',
+    careerUrl: 'https://careers.gevernova.com',
+    lastCheckedDate: '',
+    checkFrequencyDays: 14,
+    whyGoodFit:
+      'Proximité immédiate, environnement international (Anglais B2+), postes Méthodes, Industrialisation, Supply Chain & Qualité.',
+    notes: 'Rechercher "Aix-les-Bains" sur le portail carrières.',
+    favorite: true,
+  },
+  {
+    id: 'comp-ntn-europe',
+    name: 'NTN Europe',
+    sector: 'Mécanique de précision, Roulements & Industrie',
+    locations: 'Annecy, Argonay, Seynod (74) · Chambéry',
+    careerUrl: 'https://careers.ntn-europe.com',
+    lastCheckedDate: '',
+    checkFrequencyDays: 21,
+    whyGoodFit:
+      'Gros bassin industriel à 35 min : Méthodes usinage/assemblage, Bureau d’Études, Achats industriels et Amélioration continue.',
+    notes: '',
+    favorite: true,
+  },
+  {
+    id: 'comp-mecalac',
+    name: 'Mecalac',
+    sector: 'Engins de chantier compacts',
+    locations: 'Annecy-le-Vieux / Cran-Gevrier (74)',
+    careerUrl: 'https://www.mecalac.com/fr/carrieres.html',
+    lastCheckedDate: '',
+    checkFrequencyDays: 21,
+    whyGoodFit:
+      'Assemblage mécanique, supervision production, méthodes industrielles et chiffrage/ERP.',
+    notes: '',
+    favorite: false,
+  },
+  {
+    id: 'comp-pfeiffer',
+    name: 'Pfeiffer Vacuum',
+    sector: 'Pompes à vide & Instrumentation industrielle',
+    locations: 'Annecy (74)',
+    careerUrl: 'https://www.pfeiffer-vacuum.com/fr/carrieres/',
+    lastCheckedDate: '',
+    checkFrequencyDays: 30,
+    whyGoodFit:
+      'Chef de produit technique, Industrialisation mécanique, BE & Supply Chain.',
+    notes: '',
+    favorite: false,
+  },
+  {
+    id: 'comp-somfy',
+    name: 'Somfy',
+    sector: 'Équipements mécatroniques & Habitat connecté',
+    locations: 'Cluses (74) · Sites Haute-Savoie / Rhône-Alpes',
+    careerUrl: 'https://careers.somfygroup.com',
+    lastCheckedDate: '',
+    checkFrequencyDays: 30,
+    whyGoodFit:
+      'Forte culture plasturgie, injection, industrialisation produit et coordination fournisseurs Asie/Europe.',
+    notes: '',
+    favorite: false,
+  },
+];
+
+export interface CompanyWatchStatus {
+  state: 'never' | 'due' | 'fresh';
+  daysSince: number | null;
+  nextDueDate: string;
+  label: string;
+}
+
+export function getCompanyWatchStatus(
+  company: TargetCompanyWatch,
+  todayIso: string
+): CompanyWatchStatus {
+  if (!company.lastCheckedDate) {
+    return {
+      state: 'never',
+      daysSince: null,
+      nextDueDate: todayIso,
+      label: 'Jamais vérifié',
+    };
+  }
+  const last = new Date(`${company.lastCheckedDate}T00:00:00`);
+  const today = new Date(`${todayIso}T00:00:00`);
+  if (Number.isNaN(last.getTime()) || Number.isNaN(today.getTime())) {
+    return {
+      state: 'never',
+      daysSince: null,
+      nextDueDate: todayIso,
+      label: 'Date à vérifier',
+    };
+  }
+  const diffDays = Math.floor((today.getTime() - last.getTime()) / (1000 * 60 * 60 * 24));
+  const freq = Math.max(1, company.checkFrequencyDays || 14);
+  const nextDueDate = addDaysIso(company.lastCheckedDate, freq);
+
+  if (diffDays >= freq) {
+    return {
+      state: 'due',
+      daysSince: diffDays,
+      nextDueDate,
+      label: `À revoir · il y a ${diffDays} j`,
+    };
+  }
+  if (diffDays === 0) {
+    return {
+      state: 'fresh',
+      daysSince: 0,
+      nextDueDate,
+      label: 'Vérifié aujourd’hui',
+    };
+  }
+  if (diffDays < 0) {
+    return {
+      state: 'fresh',
+      daysSince: diffDays,
+      nextDueDate,
+      label: `Planifié le ${company.lastCheckedDate}`,
+    };
+  }
+  return {
+    state: 'fresh',
+    daysSince: diffDays,
+    nextDueDate,
+    label: `À jour · vu il y a ${diffDays} j`,
+  };
 }
