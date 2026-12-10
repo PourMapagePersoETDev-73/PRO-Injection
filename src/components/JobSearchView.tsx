@@ -40,6 +40,10 @@ import {
   isJobSnoozedOrIgnoredStatus,
   JOB_STATUS_OPTIONS,
 } from '../data/jobSearchData';
+import {
+  analyzeJobAdTextLocally,
+  type AnalyzedJobPayload,
+} from '../utils/localJobAnalyzer';
 import type {
   JobApplicationRecord,
   JobApplicationStatus,
@@ -235,6 +239,7 @@ export function JobSearchView({
   const [analyzeWarning, setAnalyzeWarning] = useState<string | null>(null);
   const [submitNeedsManualText, setSubmitNeedsManualText] = useState(false);
   const [lastCreatedJobId, setLastCreatedJobId] = useState<string | null>(null);
+  const [lastAnalysisMode, setLastAnalysisMode] = useState<'gemini' | 'local' | null>(null);
 
   // Manual entry state
   const [manualOpen, setManualOpen] = useState(true);
@@ -353,6 +358,28 @@ export function JobSearchView({
     setRescanSuccess(null);
   };
 
+  const openCleanSubmitForm = () => {
+    setLastCreatedJobId(null);
+    setLastAnalysisMode(null);
+    setAnalyzeError(null);
+    setAnalyzeWarning(null);
+    setSubmitNeedsManualText(false);
+    setSubmitUrl('');
+    setSubmitText('');
+    setMEntreprise('');
+    setMPoste('');
+    setMAdresse('');
+    setMDistance('');
+    setMContrat('CDI');
+    setMSalaire('');
+    setMLien('');
+    setMScore('7.5');
+    setMStatut('À postuler');
+    setMDateEnvoi('');
+    setMNotes('');
+    setActiveTab('submit');
+  };
+
   const handleSaveExplicit = (contextLabel?: string) => {
     onChangeJobs([...jobs]);
     onChangeCompanies([...companies]);
@@ -468,39 +495,72 @@ export function JobSearchView({
 
     setIsRescanning(true);
     try {
-      const res = await fetch('/api/jobs/analyze', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          url: urlToScan,
-          rawText: textToScan,
-        }),
-      });
-      const payload = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        if (res.status === 422 || payload.needsManualText) {
-          setShowRescanBox(true);
-          setRescanNeedsManualText(true);
-          setRescanError(null);
-        } else {
-          setRescanNeedsManualText(false);
-          if (textToScan) {
+      const apiEndpoint = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/api/jobs/analyze`;
+      let analysisResult: AnalyzedJobPayload | null = null;
+      let usedMode: 'gemini' | 'local' = 'gemini';
+
+      try {
+        const res = await fetch(apiEndpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            url: urlToScan,
+            rawText: textToScan,
+          }),
+        });
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          if (res.status === 404 || res.status === 405) {
+            if (textToScan.length >= 20) {
+              analysisResult = analyzeJobAdTextLocally(textToScan, urlToScan);
+              usedMode = 'local';
+            } else {
+              setShowRescanBox(true);
+              setRescanNeedsManualText(true);
+              setRescanError(null);
+              return;
+            }
+          } else if (res.status === 422 || payload.needsManualText) {
             setShowRescanBox(true);
+            setRescanNeedsManualText(true);
+            setRescanError(null);
+            return;
+          } else {
+            setRescanNeedsManualText(false);
+            if (textToScan) {
+              setShowRescanBox(true);
+            }
+            setRescanError(
+              payload.error ||
+                `Erreur serveur (${res.status}) lors de l'analyse IA. Réessayez dans un instant.`
+            );
+            return;
           }
-          setRescanError(
-            payload.error ||
-              `Erreur serveur (${res.status}) lors de l'analyse IA. Réessayez dans un instant.`
-          );
+        } else {
+          const a = payload.analysis;
+          if (!a || typeof a.poste !== 'string') {
+            setRescanNeedsManualText(false);
+            setRescanError("Réponse d'analyse invalide reçue du serveur.");
+            return;
+          }
+          analysisResult = a;
         }
-        return;
+      } catch {
+        if (textToScan.length >= 20) {
+          analysisResult = analyzeJobAdTextLocally(textToScan, urlToScan);
+          usedMode = 'local';
+        } else {
+          setShowRescanBox(true);
+          setRescanNeedsManualText(false);
+          setRescanError(
+            "Serveur d'analyse inaccessible depuis cet hébergement. Collez le texte de l'annonce ci-dessous pour l'analyser localement."
+          );
+          return;
+        }
       }
 
-      const a = payload.analysis;
-      if (!a || typeof a.poste !== 'string') {
-        setRescanNeedsManualText(false);
-        setRescanError("Réponse d'analyse invalide reçue du serveur.");
-        return;
-      }
+      if (!analysisResult) return;
+      const a = analysisResult;
 
       const scoreNum = Math.max(0, Math.min(10, Number(a.scoreSur10) || job.scoreSur10));
       const pctNum = Math.max(
@@ -568,16 +628,11 @@ export function JobSearchView({
       ]
         .filter(Boolean)
         .join(' · ');
+      const engineLabel = usedMode === 'gemini' ? 'Analyse IA Gemini' : 'Analyse locale CV/VAE';
       setRescanSuccess(
-        `Analyse IA terminée (${updatedSummary}). Fiche et classement enregistrés.`
+        `${engineLabel} terminée (${updatedSummary}). Fiche et classement enregistrés.`
       );
-      setSavedNotice(`Mise à jour IA enregistrée (${updatedSummary})`);
-    } catch {
-      setShowRescanBox(true);
-      setRescanNeedsManualText(false);
-      setRescanError(
-        "Impossible de joindre le serveur d'analyse. Vérifiez votre connexion ou modifiez les champs manuellement."
-      );
+      setSavedNotice(`${engineLabel} enregistrée (${updatedSummary})`);
     } finally {
       setIsRescanning(false);
     }
@@ -589,41 +644,84 @@ export function JobSearchView({
     setAnalyzeWarning(null);
     setSubmitNeedsManualText(false);
 
-    if (!submitUrl.trim() && !submitText.trim()) {
+    const urlToScan = submitUrl.trim();
+    const textToScan = submitText.trim();
+
+    if (!urlToScan && !textToScan) {
       setAnalyzeError("Collez un lien d'annonce ou le texte complet de l'offre.");
       return;
     }
 
     setIsAnalyzing(true);
     try {
-      const res = await fetch('/api/jobs/analyze', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          url: submitUrl.trim(),
-          rawText: submitText.trim(),
-        }),
-      });
-      const payload = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        if (res.status === 422 || payload.needsManualText) {
-          setSubmitNeedsManualText(true);
+      const apiEndpoint = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/api/jobs/analyze`;
+      let analysisResult: AnalyzedJobPayload | null = null;
+      let usedMode: 'gemini' | 'local' = 'gemini';
+
+      try {
+        const res = await fetch(apiEndpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            url: urlToScan,
+            rawText: textToScan,
+          }),
+        });
+        const payload = await res.json().catch(() => ({}));
+
+        if (!res.ok) {
+          if (res.status === 404 || res.status === 405) {
+            if (textToScan.length >= 20) {
+              analysisResult = analyzeJobAdTextLocally(textToScan, urlToScan);
+              usedMode = 'local';
+              setAnalyzeWarning(
+                'Hébergement statique (sans serveur Gemini) : analyse automatique effectuée localement depuis le texte collé face à votre CV/VAE.'
+              );
+            } else {
+              setSubmitNeedsManualText(true);
+              setAnalyzeWarning(
+                "Lecture directe d'URL indisponible sur cet hébergement statique (GitHub Pages / hors serveur). Copiez-collez le texte de l'annonce dans le cadre 2 ci-dessous : l'analyse CV/VAE s'exécutera aussitôt."
+              );
+              return;
+            }
+          } else if (res.status === 422 || payload.needsManualText) {
+            setSubmitNeedsManualText(true);
+            return;
+          } else {
+            setAnalyzeError(
+              payload.error || `Erreur serveur HTTP ${res.status} lors de l'analyse.`
+            );
+            return;
+          }
+        } else {
+          const a = payload.analysis;
+          if (!a || typeof a.poste !== 'string') {
+            setAnalyzeError("Réponse d'analyse invalide reçue du serveur.");
+            return;
+          }
+          if (payload.urlWarning) {
+            setAnalyzeWarning(payload.urlWarning);
+          }
+          analysisResult = a;
         }
-        setAnalyzeError(
-          payload.error || `Erreur serveur HTTP ${res.status} lors de l'analyse.`
-        );
-        return;
+      } catch {
+        if (textToScan.length >= 20) {
+          analysisResult = analyzeJobAdTextLocally(textToScan, urlToScan);
+          usedMode = 'local';
+          setAnalyzeWarning(
+            "Serveur Gemini hors ligne : analyse effectuée localement sur le texte collé face à votre CV/VAE."
+          );
+        } else {
+          setSubmitNeedsManualText(true);
+          setAnalyzeError(
+            "Serveur d'analyse injoignable. Collez le texte de l'annonce dans le cadre 2 ci-dessous pour l'analyser localement."
+          );
+          return;
+        }
       }
 
-      const a = payload.analysis;
-      if (!a || typeof a.poste !== 'string') {
-        setAnalyzeError("Réponse d'analyse invalide reçue du serveur.");
-        return;
-      }
-
-      if (payload.urlWarning) {
-        setAnalyzeWarning(payload.urlWarning);
-      }
+      if (!analysisResult) return;
+      const a = analysisResult;
 
       const nextOrder =
         jobs.reduce((m, j) => (j.excelOrder > m ? j.excelOrder : m), 0) + 1;
@@ -651,7 +749,7 @@ export function JobSearchView({
         deplacements: a.deplacements || '',
         autreInfo: a.autreInfo || '',
         refAnnonce: a.refAnnonce || '',
-        lienAnnonce: submitUrl.trim(),
+        lienAnnonce: urlToScan,
         contrat: a.contrat || 'CDI',
         salaire:
           a.salaire &&
@@ -670,7 +768,10 @@ export function JobSearchView({
         prochaineEtapeLabel: autoPlanRelance
           ? `Préparer & envoyer candidature ${a.entreprise || ''}`.trim()
           : '',
-        notes: `Analysée automatiquement le ${todayIso}.`,
+        notes:
+          usedMode === 'gemini'
+            ? `Analysée par IA Gemini le ${todayIso}.`
+            : `Analysée localement (CV/VAE) le ${todayIso}.`,
         statut: scoreNum >= 6 ? 'À postuler' : 'À analyser',
         breakdown: {
           methodesIndus: Number(a.breakdown?.methodesIndus) || 6,
@@ -691,12 +792,9 @@ export function JobSearchView({
       onChangeJobs([created, ...jobs]);
       setSelectedJobId(newId);
       setLastCreatedJobId(newId);
+      setLastAnalysisMode(usedMode);
       setSubmitUrl('');
       setSubmitText('');
-    } catch {
-      setAnalyzeError(
-        "Impossible de joindre le serveur d'analyse (/api/jobs/analyze). Vérifiez votre connexion ou utilisez la saisie manuelle."
-      );
     } finally {
       setIsAnalyzing(false);
     }
@@ -758,15 +856,20 @@ export function JobSearchView({
 
     onChangeJobs([created, ...jobs]);
     setSelectedJobId(newId);
-    setLastCreatedJobId(newId);
+    setLastCreatedJobId(null);
+    setLastAnalysisMode(null);
     setMEntreprise('');
     setMPoste('');
     setMAdresse('');
     setMDistance('');
+    setMContrat('CDI');
     setMSalaire('');
     setMLien('');
+    setMScore('7.5');
+    setMStatut('À postuler');
     setMDateEnvoi('');
     setMNotes('');
+    setSavedNotice(`Nouvelle offre « ${created.entreprise} » ajoutée au classement ✓`);
     setActiveTab('ranking');
   };
 
@@ -959,7 +1062,7 @@ export function JobSearchView({
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab('submit')}
+              onClick={openCleanSubmitForm}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -1038,7 +1141,9 @@ export function JobSearchView({
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() =>
+                    tab.id === 'submit' ? openCleanSubmitForm() : setActiveTab(tab.id)
+                  }
                   className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
                     active ? 'bg-[#0B192C] text-white' : 'text-slate-700 hover:bg-slate-100'
                   }`}
@@ -1178,7 +1283,7 @@ export function JobSearchView({
           <div className="flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
-              onClick={() => setActiveTab('submit')}
+              onClick={openCleanSubmitForm}
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white rounded-lg cursor-pointer"
             >
               <Plus className="w-4 h-4" />
@@ -2547,23 +2652,35 @@ export function JobSearchView({
       )}
 
       {/* TAB 3: SOUMETTRE UNE NOUVELLE OFFRE (URL / TEXTE + IA + MANUEL) */}
-      {activeTab === 'submit' && (
+      {activeTab === 'submit' && (() => {
+        const lastCreatedJob = lastCreatedJobId
+          ? jobs.find((j) => j.id === lastCreatedJobId) ?? null
+          : null;
+        return (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <form
             onSubmit={handleAnalyzeWithAi}
             className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5 space-y-4"
           >
-            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
               <div>
                 <h2 className="text-sm font-extrabold text-slate-950 flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-sky-600" />
-                  Soumettre une offre par lien internet ou copier-coller
+                  Nouvelle offre par lien internet ou copier-coller (IA + CV/VAE)
                 </h2>
                 <p className="text-xs text-slate-600 mt-0.5">
-                  L’analyse extrait les champs du tableau Excel, calcule la distance depuis La
-                  Biolle (73410), score la compatibilité sur 10 et lie vos situations VAE UTT.
+                  Cet ajout crée une <strong>nouvelle fiche séparée</strong> sans jamais écraser vos offres déjà enregistrées.
                 </p>
               </div>
+              {(submitUrl || submitText || lastCreatedJob) && (
+                <button
+                  type="button"
+                  onClick={openCleanSubmitForm}
+                  className="text-xs font-bold text-slate-600 hover:text-slate-900 underline cursor-pointer shrink-0"
+                >
+                  Vider / Nouveau formulaire
+                </button>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -2585,19 +2702,19 @@ export function JobSearchView({
             {submitNeedsManualText && (
               <div className="p-3 bg-amber-50 border border-amber-300 rounded-lg text-xs text-amber-900 space-y-1">
                 <p className="font-extrabold">
-                  Page inaccessible automatiquement (protection anti-robot ou connexion requise)
+                  Page inaccessible automatiquement (protection anti-robot ou hébergement statique sans serveur)
                 </p>
                 <p>
                   Ouvrez le lien dans votre navigateur, faites <strong>Ctrl+A</strong> puis{' '}
-                  <strong>Ctrl+C</strong>, collez le texte dans le cadre ci-dessous et cliquez sur{' '}
-                  <strong>« Analyser le texte collé & classer »</strong>. Le lien URL sera conservé.
+                  <strong>Ctrl+C</strong>, collez le texte dans le cadre 2 ci-dessous et cliquez sur{' '}
+                  <strong>« Analyser le texte collé, enregistrer & classer »</strong>. Le lien URL sera conservé.
                 </p>
               </div>
             )}
 
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-slate-700">
-                2. Texte complet de l’annonce (automatique si page lisible, ou à coller si page protégée)
+                2. Texte complet de l’annonce (à coller pour analyse IA / CV-VAE directe)
               </label>
               <textarea
                 rows={8}
@@ -2622,7 +2739,7 @@ export function JobSearchView({
               Planifier automatiquement une échéance d’envoi à J+2 dans le planning
             </label>
 
-            {analyzeError && !submitNeedsManualText && (
+            {analyzeError && (
               <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 font-medium">
                 {analyzeError}
               </div>
@@ -2637,12 +2754,16 @@ export function JobSearchView({
               <button
                 type="submit"
                 disabled={isAnalyzing}
-                className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white rounded-lg cursor-pointer"
+                className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold disabled:opacity-60 text-white rounded-lg cursor-pointer transition-colors ${
+                  submitText.trim().length >= 20
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-sky-600 hover:bg-sky-500'
+                }`}
               >
                 {isAnalyzing ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    Scan IA & calcul compatibilité en cours...
+                    Analyse IA & calcul compatibilité en cours...
                   </>
                 ) : submitNeedsManualText || submitText.trim() ? (
                   <>
@@ -2656,21 +2777,72 @@ export function JobSearchView({
                   </>
                 )}
               </button>
-
-              {lastCreatedJobId && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    selectJob(lastCreatedJobId);
-                    setActiveTab('ranking');
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg cursor-pointer"
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  Offre enregistrée — Voir dans le classement
-                </button>
-              )}
             </div>
+
+            {lastCreatedJob && (
+              <div className="p-4 bg-emerald-50 border border-emerald-300 rounded-xl space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-extrabold text-emerald-900">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>
+                      Offre ajoutée au classement (
+                      {lastAnalysisMode === 'gemini'
+                        ? 'Analyse IA Gemini ✓'
+                        : 'Analyse locale CV/VAE ✓'}
+                      )
+                    </span>
+                  </div>
+                  <span className="text-xs font-extrabold font-mono text-emerald-800 bg-white border border-emerald-300 px-2 py-0.5 rounded-md">
+                    {formatScore(lastCreatedJob.scoreSur10)}/10 · {lastCreatedJob.compatibilitePct}%
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs text-slate-800">
+                  <div>
+                    <strong>Poste :</strong> {lastCreatedJob.poste}
+                  </div>
+                  <div>
+                    <strong>Entreprise :</strong> {lastCreatedJob.entreprise}
+                  </div>
+                  <div>
+                    <strong>Lieu :</strong> {lastCreatedJob.adresse}{' '}
+                    {lastCreatedJob.distanceTemps ? `(${lastCreatedJob.distanceTemps})` : ''}
+                  </div>
+                  <div>
+                    <strong>Salaire :</strong> {lastCreatedJob.salaire || 'Non précisé'} ·{' '}
+                    {lastCreatedJob.contrat}
+                  </div>
+                </div>
+
+                {lastCreatedJob.matchingSkills.length > 0 && (
+                  <p className="text-[11px] text-emerald-900">
+                    <strong>Points forts CV :</strong>{' '}
+                    {lastCreatedJob.matchingSkills.slice(0, 3).join(' · ')}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      selectJob(lastCreatedJob.id);
+                      setActiveTab('ranking');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg cursor-pointer"
+                  >
+                    Voir & modifier la fiche dans le classement
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openCleanSubmitForm}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Soumettre une autre offre
+                  </button>
+                </div>
+              </div>
+            )}
           </form>
 
           {/* Manual Quick Entry Card */}
@@ -2838,7 +3010,8 @@ export function JobSearchView({
             )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* TAB 4: PLANNING ENVOIS, RELANCES & ALERTES */}
       {activeTab === 'planning' && jobs.length > 0 && (
