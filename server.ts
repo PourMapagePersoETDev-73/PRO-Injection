@@ -233,11 +233,13 @@ ${rawText || '(aucun)'}
 Analyse cette offre d'emploi par rapport au profil d'Alberto OTTAVIANI, remplis toutes les colonnes du tableau de suivi Excel et évalue objectivement la compatibilité sur 10 (par pas de 0.5) et en %.
 Règles strictes d'extraction :
 - Extrais IMPÉRATIVEMENT le salaire exact s'il figure dans le texte (ex. "De 45 000 € à 50 000 € par an" -> "45 - 50 k€/an", ou la valeur exacte écrite). Laisse "" uniquement si aucun montant n'est mentionné.
-- Extrais la ville/code postal exact (ex. "Rumilly (74)") et recalcule distanceTemps depuis La Biolle (73410).`;
+- Extrais la date de parution de l'annonce au format YYYY-MM-DD si présente (datePosted JSON-LD, "Publiée le ...", ou calculée depuis "il y a X jours" par rapport à ${todayStr}). Laisse "" si absente.
+- Extrais la ville/code postal exact (ex. "Rumilly (74)") et recalcule distanceTemps depuis La Biolle (73410).
+- Dans matchingSkills, cite OBLIGATOIREMENT les termes/exigences précis lus dans CETTE annonce reliés aux preuves exactes du CV/VAE d'Alberto (ex: "Annonce : [compétence] → Atout CV : [preuve chiffrée]").`;
 
     const requestConfig = {
       systemInstruction:
-        "Tu es un expert en recrutement industriel et accompagnement carrière en Savoie/Haute-Savoie. Analyse l'offre avec rigueur factuelle face au CV d'Alberto Ottaviani. Sois exigeant sur l'adéquation technique (mécanique/indus/méthodes/supply chain vs électronique pure/hors-sujet) et géographique depuis La Biolle (73410). Extrais fidèlement chaque information présente dans le texte (salaire, ville, contrat, entreprise, intitulé) sans inventer de salaire absent. Réponds uniquement selon le schéma JSON demandé.",
+        "Tu es un expert en recrutement industriel et accompagnement carrière en Savoie/Haute-Savoie. Analyse l'offre avec rigueur factuelle face au CV d'Alberto Ottaviani. Sois exigeant sur l'adéquation technique (mécanique/indus/méthodes/supply chain vs électronique pure/hors-sujet) et géographique depuis La Biolle (73410). Extrais fidèlement chaque information présente dans le texte (salaire, date de parution, ville, contrat, entreprise, intitulé) sans inventer de salaire absent. Réponds uniquement selon le schéma JSON demandé.",
       responseMimeType: 'application/json',
       responseSchema: {
         type: Type.OBJECT,
@@ -248,6 +250,10 @@ Règles strictes d'extraction :
           distanceTemps: {
             type: Type.STRING,
             description: 'Estimation depuis La Biolle 73410, ex: "19 km / 22 min"',
+          },
+          dateParution: {
+            type: Type.STRING,
+            description: 'Date de publication YYYY-MM-DD si présente dans l annonce ou JSON-LD, sinon ""',
           },
           poste: { type: Type.STRING },
           descriptionPoste: { type: Type.STRING },
@@ -292,6 +298,7 @@ Règles strictes d'extraction :
           matchingSkills: {
             type: Type.ARRAY,
             items: { type: Type.STRING },
+            description: 'Liste de 3 à 5 correspondances précises : mot-clé/exigence de cette annonce -> preuve CV/VAE Alberto',
           },
           matchedSituationIds: {
             type: Type.ARRAY,

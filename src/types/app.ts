@@ -350,6 +350,7 @@ export interface JobApplicationRecord {
   scoreSur10: number; // 0..10 (e.g. 9.5, 8.5, 8, 4)
   compatibilitePct: number; // 0..100
   dateAjout: string; // YYYY-MM-DD or raw display
+  dateParution?: string; // YYYY-MM-DD (date de publication de l'annonce)
   entreprise: string;
   adresse: string;
   descriptionRapide: string;

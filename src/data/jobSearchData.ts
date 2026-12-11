@@ -41,79 +41,170 @@ export interface JobFollowUpAlert {
   dueDate?: string;
 }
 
-function addDaysIso(isoDate: string, days: number): string {
+export interface EffectiveNextStep {
+  kind: 'interview' | 'relance' | 'apply' | 'custom';
+  date: string;
+  label: string;
+  detail: string;
+  isSuggestedDate: boolean;
+  daysDiff: number | null;
+  level: 'urgent' | 'soon' | 'planned' | 'none';
+}
+
+export function addDaysIso(isoDate: string, days: number): string {
   const dt = new Date(`${isoDate}T00:00:00`);
   if (Number.isNaN(dt.getTime())) return isoDate;
   dt.setDate(dt.getDate() + days);
   return dt.toISOString().slice(0, 10);
 }
 
+export function diffDaysIso(fromIso: string, toIso: string): number | null {
+  if (!fromIso || !toIso) return null;
+  const a = new Date(`${fromIso}T00:00:00`);
+  const b = new Date(`${toIso}T00:00:00`);
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return null;
+  return Math.round((b.getTime() - a.getTime()) / (1000 * 60 * 60 * 24));
+}
+
+export function formatFrDate(iso?: string): string {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso || '';
+  const [y, m, d] = iso.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+export function getEffectiveNextStep(
+  job: JobApplicationRecord,
+  todayIso: string
+): EffectiveNextStep | null {
+  if (isJobClosedStatus(job.statut) || isJobSnoozedOrIgnoredStatus(job.statut)) {
+    return null;
+  }
+
+  // 1. Interview upcoming or today
+  if (job.dateEntretien && job.dateEntretien >= todayIso) {
+    const days = diffDaysIso(todayIso, job.dateEntretien);
+    return {
+      kind: 'interview',
+      date: job.dateEntretien,
+      label: `Entretien ${job.entreprise}`,
+      detail:
+        days === 0
+          ? `Aujourd’hui (${formatFrDate(job.dateEntretien)})`
+          : `Le ${formatFrDate(job.dateEntretien)} (dans ${days} j)`,
+      isSuggestedDate: false,
+      daysDiff: days,
+      level: days !== null && days <= 3 ? 'urgent' : 'soon',
+    };
+  }
+
+  // 2. Sent application -> Relance target (explicit or auto J+7 from dateEnvoi)
+  const isSent =
+    job.statut === 'Envoyée' ||
+    job.statut === 'À relancer' ||
+    Boolean(job.dateEnvoi);
+  if (isSent) {
+    const explicitRelance = job.dateRelance;
+    const targetRelance =
+      explicitRelance || (job.dateEnvoi ? addDaysIso(job.dateEnvoi, 7) : '');
+    if (targetRelance) {
+      const days = diffDaysIso(todayIso, targetRelance);
+      const isSuggested = !explicitRelance;
+      let detail = `Le ${formatFrDate(targetRelance)}`;
+      let level: EffectiveNextStep['level'] = 'planned';
+      if (days !== null) {
+        if (days < 0) {
+          detail = `En retard de ${Math.abs(days)} j (${formatFrDate(targetRelance)})`;
+          level = 'urgent';
+        } else if (days === 0) {
+          detail = `À relancer AUJOURD’HUI (${formatFrDate(targetRelance)})`;
+          level = 'urgent';
+        } else if (days <= 3) {
+          detail = `Le ${formatFrDate(targetRelance)} (dans ${days} j${isSuggested ? ' · J+7 auto' : ''})`;
+          level = 'soon';
+        } else {
+          detail = `Prévue le ${formatFrDate(targetRelance)} (dans ${days} j${isSuggested ? ' · J+7 auto' : ''})`;
+          level = 'planned';
+        }
+      }
+      return {
+        kind: 'relance',
+        date: targetRelance,
+        label: `Relancer ${job.entreprise}`,
+        detail,
+        isSuggestedDate: isSuggested,
+        daysDiff: days,
+        level,
+      };
+    }
+    return {
+      kind: 'relance',
+      date: '',
+      label: `Fixer date de relance (${job.entreprise})`,
+      detail: 'Candidature envoyée · date de relance à planifier',
+      isSuggestedDate: true,
+      daysDiff: null,
+      level: 'soon',
+    };
+  }
+
+  // 3. Not sent yet -> Custom prochaine étape or "À postuler"
+  if (job.prochaineEtapeDate) {
+    const days = diffDaysIso(todayIso, job.prochaineEtapeDate);
+    const level: EffectiveNextStep['level'] =
+      days !== null && days <= 0
+        ? 'urgent'
+        : days !== null && days <= 3
+        ? 'soon'
+        : 'planned';
+    return {
+      kind: 'apply',
+      date: job.prochaineEtapeDate,
+      label: job.prochaineEtapeLabel || `Envoyer candidature ${job.entreprise}`,
+      detail:
+        days === 0
+          ? `Aujourd’hui (${formatFrDate(job.prochaineEtapeDate)})`
+          : days !== null && days < 0
+          ? `En retard de ${Math.abs(days)} j (${formatFrDate(job.prochaineEtapeDate)})`
+          : `Pour le ${formatFrDate(job.prochaineEtapeDate)} (dans ${days} j)`,
+      isSuggestedDate: false,
+      daysDiff: days,
+      level,
+    };
+  }
+
+  return {
+    kind: 'apply',
+    date: '',
+    label: `Postuler chez ${job.entreprise}`,
+    detail: 'CV & message à envoyer (aucune date fixée)',
+    isSuggestedDate: false,
+    daysDiff: null,
+    level: 'none',
+  };
+}
+
 export function getJobFollowUpAlert(
   job: JobApplicationRecord,
   todayIso: string
 ): JobFollowUpAlert {
-  if (isJobClosedStatus(job.statut) || isJobSnoozedOrIgnoredStatus(job.statut)) {
+  const step = getEffectiveNextStep(job, todayIso);
+  if (!step || step.level === 'none' || step.level === 'planned') {
+    // Also surface explicit dateRelance within 5 days or overdue
+    if (step && step.kind === 'relance' && step.date && step.daysDiff !== null && step.daysDiff <= 4) {
+      return {
+        level: step.daysDiff <= 0 ? 'urgent' : 'soon',
+        label: `${step.label} · ${step.detail}`,
+        dueDate: step.date,
+      };
+    }
     return { level: 'none', label: '' };
   }
 
-  // Check explicit relance date or prochaine étape
-  if (job.dateRelance && job.statut !== 'Entretien' && job.statut !== 'Offre reçue') {
-    if (job.dateRelance <= todayIso) {
-      return {
-        level: 'urgent',
-        label: `Relance échue (${job.dateRelance})`,
-        dueDate: job.dateRelance,
-      };
-    }
-    const in3Days = addDaysIso(todayIso, 3);
-    if (job.dateRelance <= in3Days) {
-      return {
-        level: 'soon',
-        label: `Relance proche (${job.dateRelance})`,
-        dueDate: job.dateRelance,
-      };
-    }
-  }
-
-  if (job.prochaineEtapeDate) {
-    if (job.prochaineEtapeDate <= todayIso) {
-      return {
-        level: 'urgent',
-        label: `${job.prochaineEtapeLabel || 'Échéance'} (${job.prochaineEtapeDate})`,
-        dueDate: job.prochaineEtapeDate,
-      };
-    }
-    const in5Days = addDaysIso(todayIso, 5);
-    if (job.prochaineEtapeDate <= in5Days) {
-      return {
-        level: 'soon',
-        label: `${job.prochaineEtapeLabel || 'Prochaine étape'} (${job.prochaineEtapeDate})`,
-        dueDate: job.prochaineEtapeDate,
-      };
-    }
-  }
-
-  if (job.dateEntretien && job.dateEntretien >= todayIso) {
-    const in5Days = addDaysIso(todayIso, 5);
-    return {
-      level: job.dateEntretien <= in5Days ? 'urgent' : 'soon',
-      label: `Entretien le ${job.dateEntretien}`,
-      dueDate: job.dateEntretien,
-    };
-  }
-
-  if (job.statut === 'Envoyée' && job.dateEnvoi) {
-    const suggestedRelance = addDaysIso(job.dateEnvoi, 7);
-    if (suggestedRelance <= todayIso) {
-      return {
-        level: 'urgent',
-        label: `Envoyée le ${job.dateEnvoi} (> 7 j) · Relancer`,
-        dueDate: suggestedRelance,
-      };
-    }
-  }
-
-  return { level: 'none', label: '' };
+  return {
+    level: step.level,
+    label: `${step.label} · ${step.detail}`,
+    dueDate: step.date || undefined,
+  };
 }
 
 export const INITIAL_JOB_OFFERS: JobApplicationRecord[] = [

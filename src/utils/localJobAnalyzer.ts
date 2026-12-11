@@ -1,10 +1,11 @@
-import type { JobScoreBreakdown } from '../types/app';
+import type { JobApplicationRecord, JobScoreBreakdown } from '../types/app';
 
 export interface AnalyzedJobPayload {
   entreprise: string;
   adresse: string;
   descriptionRapide: string;
   distanceTemps: string;
+  dateParution?: string;
   poste: string;
   descriptionPoste: string;
   tailleEntreprise: string;
@@ -265,23 +266,96 @@ export function analyzeJobAdTextLocally(rawText: string, rawUrl = ''): AnalyzedJ
   const scoreSur10 = clamp10(rawScore);
   const compatibilitePct = Math.round(scoreSur10 * 10);
 
+  // Extract concrete keywords detected in THIS specific ad and pair each with CV/VAE proofs
+  const skillMatchers: Array<{ regex: RegExp; proof: string }> = [
+    {
+      regex: /\b(assemblage|finitions?|montage|atelier|production)\b/gi,
+      proof: 'Pilotage atelier 11 pers. & optimisation montage/goulottes (-45 % coût)',
+    },
+    {
+      regex: /\b(industrialisation|m[eé]thodes|gammes?|temps|lean|am[eé]lioration continue|5s|kaizen)\b/gi,
+      proof: '17 ans Méthodes/Industrialisation (reçu buse 2P : temps ÷3, coût ÷2)',
+    },
+    {
+      regex: /\b(solidworks|cao|catia|creo|pdm|plm|conception|3d|t[oô]lerie|chaudronnerie|m[eé]canique)\b/gi,
+      proof: 'Référent SolidWorks/PDM 17 ans & conception mécanique/tôlerie (FEA Von Mises)',
+    },
+    {
+      regex: /\b(chiffrage|data|erp|cegid|sap|access|nomenclature|codification|standardisation)\b/gi,
+      proof: 'Flux numérique continu SolidWorks → Access (52 tables) → ERP Cegid PMI',
+    },
+    {
+      regex: /\b(supply chain|achats|fournisseurs?|approvisionnement|sous-traitance|logistique|stock)\b/gi,
+      proof: 'Gestion Achats & Supply Chain (2,4 M€/an, contrat acier 2,1 M€, 0 rupture)',
+    },
+    {
+      regex: /\b(management|responsable|chef de projet|piloter|multisite|transverse|[eé]quipes?)\b/gi,
+      proof: 'Management transverse 7 à 11 pers. FR/IT/CN & ouverture atelier Italie 2025',
+    },
+    {
+      regex: /\b(qualit[eé]|8d|ishikawa|iso\s*9001|sav|contr[oô]le|m[eé]trologie|essais?)\b/gi,
+      proof: 'Résolution crise 8D/Ishikawa Pologne, audit ISO 9001 & DoE 135 essais (0 défaut)',
+    },
+    {
+      regex: /\b(plasturgie|injection|thermoformage|moules?|outillage)\b/gi,
+      proof: 'Expertise cœur systèmes chauds injection plastique (HotRunner Europe Méry)',
+    },
+    {
+      regex: /\b(anglais|english|international|clients?)\b/gi,
+      proof: 'Anglais courant B2+/C1 quotidien avec filiales & fournisseurs internationaux',
+    },
+  ];
+
   const matchingSkills: string[] = [];
-  if (breakdown.methodesIndus >= 7.5) matchingSkills.push('17 ans Bureau d’Études, Méthodes & Industrialisation');
-  if (breakdown.caoErpStd >= 7.5) matchingSkills.push('Référent CAO SolidWorks/PDM & flux Access -> ERP Cegid');
-  if (breakdown.managementTerrain >= 7.5) matchingSkills.push('Management opérationnel terrain & gestion de projets multisites');
-  if (breakdown.supplyChainAchats >= 7) matchingSkills.push('Pilotage Achats / Supply Chain (périmètre 2,4 M€)');
-  if (location.proximiteScore >= 8) matchingSkills.push(`Proximité directe depuis La Biolle : ${location.distanceTemps}`);
+  for (const matcher of skillMatchers) {
+    const matches = Array.from(
+      new Set(
+        (cleanText.match(matcher.regex) || []).map((m) => m.trim().toLowerCase())
+      )
+    );
+    if (matches.length > 0) {
+      const sample = matches.slice(0, 3).map((m) => `« ${m} »`).join(', ');
+      matchingSkills.push(`Annonce (${sample}) → CV : ${matcher.proof}`);
+    }
+  }
+  if (location.proximiteScore >= 8) {
+    matchingSkills.push(
+      `Zone (${location.adresse}) → Trajet court depuis La Biolle : ${location.distanceTemps}`
+    );
+  }
   if (matchingSkills.length === 0) {
-    matchingSkills.push('Profil cadre F12 Métallurgie polyvalent (BE, Industrialisation, Qualité)');
+    matchingSkills.push(
+      `Intitulé « ${poste} » → Profil cadre F12 Métallurgie polyvalent (BE, Indus, Qualité)`
+    );
+  }
+
+  // Extract publication date if mentioned ("Publiée le 04/12/2026" or "il y a 3 jours")
+  let dateParution = '';
+  const frPubMatch = rawText.match(
+    /(?:publi[eé]e?|parue?|mise en ligne|post[eé]e?)\s*(?:le)?\s*(\d{2})\/(\d{2})\/(\d{4})/i
+  );
+  if (frPubMatch) {
+    dateParution = `${frPubMatch[3]}-${frPubMatch[2]}-${frPubMatch[1]}`;
+  } else {
+    const daysAgoMatch = rawText.match(/il y a\s*(\d{1,2})\s*jours?/i);
+    if (daysAgoMatch) {
+      const d = new Date();
+      d.setDate(d.getDate() - Number(daysAgoMatch[1]));
+      dateParution = d.toISOString().slice(0, 10);
+    } else if (/(aujourd'hui|post[eé]e?\s*à l'instant)/i.test(rawText)) {
+      dateParution = new Date().toISOString().slice(0, 10);
+    }
   }
 
   const matchedSituationIds: string[] = [];
-  if (/(projet|planning|wbs|international|gamme)/i.test(lower)) matchedSituationIds.push('sit-1');
+  if (/(projet|planning|wbs|international|gamme|salon)/i.test(lower)) matchedSituationIds.push('sit-1');
   if (/(achats|fournisseur|supply|stock|logistique)/i.test(lower)) matchedSituationIds.push('sit-2');
-  if (/(qualit[eé]|8d|sav|r[eé]clamation|probl[eè]me)/i.test(lower)) matchedSituationIds.push('sit-3');
-  if (/(management|atelier|multisite|iso|kpi|responsable)/i.test(lower)) matchedSituationIds.push('sit-4');
-  if (/(industrialisation|co[uû]t|usinage|gamme|valeur)/i.test(lower)) matchedSituationIds.push('sit-5');
-  if (/(erp|solidworks|access|codification|nomenclature|donn[eé]es)/i.test(lower)) matchedSituationIds.push('sit-7');
+  if (/(qualit[eé]|8d|sav|r[eé]clamation|probl[eè]me|client)/i.test(lower)) matchedSituationIds.push('sit-3');
+  if (/(management|atelier|multisite|iso|kpi|responsable|assemblage|finitions?)/i.test(lower)) matchedSituationIds.push('sit-4');
+  if (/(industrialisation|co[uû]t|usinage|gamme|valeur|m[eé]thodes)/i.test(lower)) matchedSituationIds.push('sit-5');
+  if (/(chiffrage|essai|therm|m[eé]trologie|banc|doE)/i.test(lower)) matchedSituationIds.push('sit-6');
+  if (/(erp|solidworks|access|codification|nomenclature|donn[eé]es|data)/i.test(lower)) matchedSituationIds.push('sit-7');
+  if (/(t[oô]lerie|goulotte|fea|r[eé]duction|masse)/i.test(lower)) matchedSituationIds.push('sit-8');
   if (matchedSituationIds.length === 0) matchedSituationIds.push('sit-1', 'sit-4', 'sit-5');
 
   if (gaps.length === 0) {
@@ -298,12 +372,13 @@ export function analyzeJobAdTextLocally(rawText: string, rawUrl = ''): AnalyzedJ
     adresse: location.adresse,
     descriptionRapide: `${poste} chez ${entreprise} (${location.adresse}).`,
     distanceTemps: location.distanceTemps,
+    dateParution,
     poste,
     descriptionPoste: firstSentences,
     tailleEntreprise: '',
     profilRequis: expMatch ? `Expérience : ${expMatch[1]}` : 'Profil technique / ingénierie industrielle',
     deplacements: deplMatch ? deplMatch[1].trim() : 'À préciser',
-    autreInfo: 'Analyse locale CV/VAE effectuée depuis le texte collé (mode sans serveur IA).',
+    autreInfo: 'Analyse locale CV/VAE effectuée depuis le texte de l’annonce.',
     refAnnonce: refMatch?.[1] ?? '',
     contrat,
     salaire,
@@ -312,9 +387,43 @@ export function analyzeJobAdTextLocally(rawText: string, rawUrl = ''): AnalyzedJ
     scoreSur10,
     compatibilitePct,
     breakdown,
-    matchingSkills,
+    matchingSkills: matchingSkills.slice(0, 5),
     matchedSituationIds: matchedSituationIds.slice(0, 4),
     gaps,
-    pitchConseille: `Mettre en avant 17 ans d'expérience en industrialisation, standardisation SolidWorks/ERP et pilotage projets (${matchedSituationIds.slice(0, 3).join(', ')}) ainsi que votre ancrage immédiat à ${location.distanceTemps} depuis La Biolle.`,
+    pitchConseille: `Mettre en avant votre expérience ciblée (${matchingSkills[0] ? matchingSkills[0].split('→ CV : ')[1] || matchingSkills[0] : '17 ans BE/Industrialisation'}) et votre proximité directe (${location.distanceTemps} depuis La Biolle).`,
+  };
+}
+
+export function reanalyzeJobFromStoredFields(job: JobApplicationRecord): {
+  scoreSur10: number;
+  compatibilitePct: number;
+  breakdown: JobScoreBreakdown;
+  matchingSkills: string[];
+  matchedSituationIds: string[];
+  gaps: string[];
+  pitchConseille: string;
+} {
+  const compositeText = [
+    job.poste,
+    job.entreprise,
+    job.adresse,
+    job.salaire,
+    job.contrat,
+    job.descriptionRapide,
+    job.descriptionPoste,
+    job.profilRequis,
+    job.notes,
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const analyzed = analyzeJobAdTextLocally(compositeText, job.lienAnnonce);
+  return {
+    scoreSur10: analyzed.scoreSur10,
+    compatibilitePct: analyzed.compatibilitePct,
+    breakdown: analyzed.breakdown,
+    matchingSkills: analyzed.matchingSkills,
+    matchedSituationIds: analyzed.matchedSituationIds,
+    gaps: analyzed.gaps,
+    pitchConseille: analyzed.pitchConseille,
   };
 }

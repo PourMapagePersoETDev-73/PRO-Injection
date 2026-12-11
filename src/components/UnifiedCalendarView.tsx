@@ -27,7 +27,11 @@ import {
   generatePcWidgetLauncherCmd,
   MON_JARDIN_URL,
 } from '../data/calendarGardenData';
-import { isJobClosedStatus, isJobSnoozedOrIgnoredStatus } from '../data/jobSearchData';
+import {
+  addDaysIso,
+  isJobClosedStatus,
+  isJobSnoozedOrIgnoredStatus,
+} from '../data/jobSearchData';
 import type {
   CalendarEventCategory,
   CalendarEventItem,
@@ -74,13 +78,6 @@ const WEEKDAYS_FR = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
 
 function getTodayIso(): string {
   return new Date().toISOString().slice(0, 10);
-}
-
-function addDaysIso(isoDate: string, days: number): string {
-  const dt = new Date(`${isoDate}T00:00:00`);
-  if (Number.isNaN(dt.getTime())) return isoDate;
-  dt.setDate(dt.getDate() + days);
-  return dt.toISOString().slice(0, 10);
 }
 
 function toIsoDate(year: number, monthIndex0: number, day: number): string {
@@ -227,17 +224,20 @@ export function UnifiedCalendarView({
           description: `Statut : ${j.statut}`,
         });
       }
-      if (j.dateRelance) {
+      const effectiveRelanceDate =
+        j.dateRelance ||
+        (j.dateEnvoi && !j.dateEntretien ? addDaysIso(j.dateEnvoi, 7) : '');
+      if (effectiveRelanceDate) {
         merged.push({
           id: `job-rel-${j.id}`,
-          title: `Relance candidature · ${j.entreprise}`,
-          date: j.dateRelance,
+          title: `Relance candidature · ${j.entreprise}${!j.dateRelance ? ' (J+7 auto)' : ''}`,
+          date: effectiveRelanceDate,
           category: 'emploi',
           done: false,
           linkedJobId: j.id,
           isSystemSynced: true,
           priority: 'high',
-          description: `${j.poste} · Score ${j.scoreSur10}/10`,
+          description: `${j.poste} · Score ${j.scoreSur10}/10${j.dateEnvoi ? ` · Envoyée le ${j.dateEnvoi}` : ''}`,
         });
       }
       if (j.dateEntretien) {
@@ -252,7 +252,14 @@ export function UnifiedCalendarView({
           priority: 'high',
         });
       }
-      if (j.prochaineEtapeDate && j.prochaineEtapeDate !== j.dateRelance) {
+      const isStalePreSendStep =
+        Boolean(j.dateEnvoi) &&
+        /préparer\s*&\s*envoyer/i.test(j.prochaineEtapeLabel || '');
+      if (
+        j.prochaineEtapeDate &&
+        j.prochaineEtapeDate !== effectiveRelanceDate &&
+        !isStalePreSendStep
+      ) {
         merged.push({
           id: `job-step-${j.id}`,
           title: `${j.prochaineEtapeLabel || 'Action'} · ${j.entreprise}`,

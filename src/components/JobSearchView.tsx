@@ -32,8 +32,11 @@ import {
 } from 'lucide-react';
 import { ENGINEERING_SITUATIONS } from '../data/cvProfileData';
 import {
+  addDaysIso as addDaysIsoHelper,
   exportJobsToCsv,
+  formatFrDate,
   getCompanyWatchStatus,
+  getEffectiveNextStep,
   getJobFollowUpAlert,
   isJobClosedStatus,
   isJobSentOrInProgressStatus,
@@ -42,6 +45,7 @@ import {
 } from '../data/jobSearchData';
 import {
   analyzeJobAdTextLocally,
+  reanalyzeJobFromStoredFields,
   type AnalyzedJobPayload,
 } from '../utils/localJobAnalyzer';
 import type {
@@ -260,19 +264,35 @@ export function JobSearchView({
     []
   );
 
-  // Statistics
+  // Statistics & upcoming next steps for top actionable recap
   const stats = useMemo(() => {
     const closed = jobs.filter((j) => isJobClosedStatus(j.statut));
     const ignored = jobs.filter((j) => isJobSnoozedOrIgnoredStatus(j.statut));
     const active = jobs.filter(
       (j) => !isJobClosedStatus(j.statut) && !isJobSnoozedOrIgnoredStatus(j.statut)
     );
-    const toApply = active.filter((j) => !isJobSentOrInProgressStatus(j.statut));
+    const toApply = active
+      .filter((j) => !isJobSentOrInProgressStatus(j.statut))
+      .sort((a, b) => b.scoreSur10 - a.scoreSur10);
     const sent = active.filter((j) => isJobSentOrInProgressStatus(j.statut));
     const best = active.reduce((max, j) => (j.scoreSur10 > max ? j.scoreSur10 : max), 0);
     const alerts = active
       .map((j) => ({ job: j, alert: getJobFollowUpAlert(j, todayIso) }))
       .filter((x) => x.alert.level !== 'none');
+    const nextActionItems = active
+      .map((j) => ({ job: j, step: getEffectiveNextStep(j, todayIso) }))
+      .filter(
+        (x): x is { job: JobApplicationRecord; step: NonNullable<ReturnType<typeof getEffectiveNextStep>> } =>
+          Boolean(x.step && (x.step.kind === 'relance' || x.step.kind === 'interview' || x.step.date))
+      )
+      .sort((a, b) => {
+        const da = a.step.date || '9999-12-31';
+        const db = b.step.date || '9999-12-31';
+        return da.localeCompare(db);
+      });
+    const missingFirstMilestoneCount = active.filter(
+      (j) => !j.dateAjout && !j.dateParution
+    ).length;
     const interviews = active.filter(
       (j) => j.statut === 'Entretien' || Boolean(j.dateEntretien)
     ).length;
@@ -280,11 +300,14 @@ export function JobSearchView({
       total: jobs.length,
       activeCount: active.length,
       toApplyCount: toApply.length,
+      topToApply: toApply[0] ?? null,
       sentCount: sent.length,
       ignoredCount: ignored.length,
       closedCount: closed.length,
       bestScore: best,
       alerts,
+      nextActionItems,
+      missingFirstMilestoneCount,
       urgentCount: alerts.filter((a) => a.alert.level === 'urgent').length,
       interviews,
     };
@@ -440,9 +463,26 @@ export function JobSearchView({
       statut: 'Envoyée',
       dateEnvoi: todayIso,
       dateRelance: job.dateRelance || relance,
-      prochaineEtapeDate: relance,
+      prochaineEtapeDate: job.dateRelance || relance,
       prochaineEtapeLabel: `Relancer ${job.entreprise}`,
     });
+  };
+
+  const handleRecalculateSkills = (job: JobApplicationRecord) => {
+    const res = reanalyzeJobFromStoredFields(job);
+    updateJob(job.id, {
+      scoreSur10: res.scoreSur10,
+      compatibilitePct: res.compatibilitePct,
+      breakdown: res.breakdown,
+      matchingSkills: res.matchingSkills,
+      matchedSituationIds: res.matchedSituationIds,
+      gaps: res.gaps,
+      pitchConseille: res.pitchConseille,
+    });
+    setHasUnsavedEdit(false);
+    setSavedNotice(
+      `Compétences analysées pour ${job.entreprise} : ${res.matchingSkills.length} correspondances CV détectées (${formatScore(res.scoreSur10)}/10)`
+    );
   };
 
   const handleMarkFollowedUpToday = (job: JobApplicationRecord) => {
@@ -583,6 +623,8 @@ export function JobSearchView({
         poste: a.poste?.trim() || job.poste,
         adresse: nextAdresse,
         distanceTemps: nextDistance,
+        dateParution: a.dateParution?.trim() || job.dateParution || '',
+        dateAjout: job.dateAjout || todayIso,
         descriptionRapide: a.descriptionRapide || job.descriptionRapide,
         descriptionPoste: a.descriptionPoste || job.descriptionPoste,
         tailleEntreprise: a.tailleEntreprise || job.tailleEntreprise,
@@ -738,6 +780,7 @@ export function JobSearchView({
         scoreSur10: scoreNum,
         compatibilitePct: pctNum,
         dateAjout: todayIso,
+        dateParution: a.dateParution?.trim() || '',
         entreprise: a.entreprise || 'Entreprise à préciser',
         adresse: a.adresse || 'Savoie / Haute-Savoie',
         descriptionRapide: a.descriptionRapide || '',
@@ -1026,19 +1069,16 @@ export function JobSearchView({
 
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
-      {/* Header Band */}
-      <section className="bg-[#0B192C] text-white rounded-xl border border-slate-800 p-5 sm:p-6">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="space-y-1">
-            <p className="text-xs font-mono font-semibold text-sky-400">
-              Espace Personnel · Alberto OTTAVIANI · La Biolle (73410)
-            </p>
-            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight">
-              Suivi Candidatures, Analyse CV/VAE & Jalons
+      {/* Compact Action-First Header + Operational Recap */}
+      <section className="bg-[#0B192C] text-white rounded-xl border border-slate-800 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h1 className="text-lg sm:text-xl font-extrabold tracking-tight">
+              Suivi Candidatures & Relances
             </h1>
-            <p className="text-xs sm:text-sm text-slate-300 max-w-3xl">
-              Distinguez d’un coup d’œil les offres à postuler des candidatures déjà envoyées, modifiez salaire, lien et dates directement sur la fiche, et écartez ou videz la base à tout moment.
-            </p>
+            <span className="text-xs font-mono text-sky-400">
+              {stats.activeCount} actives · {stats.toApplyCount} à envoyer · {stats.sentCount} envoyées
+            </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1046,24 +1086,24 @@ export function JobSearchView({
               <button
                 type="button"
                 onClick={onOpenCalendar}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Calendar className="w-3.5 h-3.5 text-sky-400" />
-                Planning Unifié ({stats.alerts.length} alertes)
+                Calendrier ({stats.alerts.length} alerte{stats.alerts.length > 1 ? 's' : ''})
               </button>
             )}
             <button
               type="button"
               onClick={handleDownloadCsv}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5 text-emerald-400" />
-              Exporter CSV
+              Export Excel
             </button>
             <button
               type="button"
               onClick={openCleanSubmitForm}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
               Soumettre une offre
@@ -1071,45 +1111,96 @@ export function JobSearchView({
           </div>
         </div>
 
-        {/* Summary KPI Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5 pt-5 border-t border-slate-800">
-          <div className="bg-slate-900/70 border border-slate-800 rounded-lg px-3.5 py-2.5">
-            <p className="text-[11px] font-semibold text-slate-400">À postuler / Déjà postulé</p>
-            <p className="text-lg font-extrabold tabular-nums text-white mt-0.5">
-              {stats.toApplyCount} à faire{' '}
-              <span className="text-xs font-semibold text-sky-400">
-                · {stats.sentCount} envoyées
+        {/* Actionable Operational Recap Strip (replaces passive top 1/3) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-3 border-t border-slate-800">
+          {/* 1. À envoyer */}
+          <button
+            type="button"
+            onClick={() => {
+              setBucketFilter('to_apply');
+              setActiveTab('ranking');
+            }}
+            className="text-left bg-slate-900/80 hover:bg-slate-900 border border-slate-800 hover:border-indigo-500/60 rounded-lg px-3 py-2.5 transition-colors cursor-pointer"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-indigo-300 uppercase tracking-wide">
+                1. À postuler
               </span>
-            </p>
-          </div>
-          <div className="bg-slate-900/70 border border-slate-800 rounded-lg px-3.5 py-2.5">
-            <p className="text-[11px] font-semibold text-slate-400">Meilleure compatibilité</p>
-            <p className="text-lg font-extrabold tabular-nums text-emerald-400 mt-0.5">
-              {stats.activeCount > 0 ? `${formatScore(stats.bestScore)} / 10` : '—'}
-            </p>
-          </div>
-          <div className="bg-slate-900/70 border border-slate-800 rounded-lg px-3.5 py-2.5">
-            <p className="text-[11px] font-semibold text-slate-400">Écartées / Postes clos</p>
-            <p className="text-lg font-extrabold tabular-nums text-white mt-0.5">
-              {stats.ignoredCount}{' '}
-              <span className="text-xs font-semibold text-slate-400">
-                écartées · {stats.closedCount} clos
+              <span className="text-base font-extrabold tabular-nums text-white">
+                {stats.toApplyCount}
               </span>
+            </div>
+            <p className="text-[11px] text-slate-300 truncate mt-1">
+              {stats.topToApply
+                ? `Priorité : ${stats.topToApply.entreprise} (${formatScore(stats.topToApply.scoreSur10)}/10)`
+                : 'Aucune candidature en attente'}
             </p>
-          </div>
-          <div className="bg-slate-900/70 border border-slate-800 rounded-lg px-3.5 py-2.5">
-            <p className="text-[11px] font-semibold text-slate-400">Alertes & Entretiens</p>
-            <p
-              className={`text-lg font-extrabold tabular-nums mt-0.5 ${
-                stats.urgentCount > 0 ? 'text-amber-400' : 'text-sky-400'
-              }`}
-            >
-              {stats.alerts.length} alertes{' '}
-              <span className="text-xs font-semibold text-slate-400">
-                · {stats.interviews} entretien(s)
+          </button>
+
+          {/* 2. Prochaines relances & alarmes */}
+          <div className="sm:col-span-2 bg-slate-900/90 border border-amber-500/40 rounded-lg px-3 py-2">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <span className="text-[11px] font-bold text-amber-300 uppercase tracking-wide flex items-center gap-1.5">
+                <Bell className="w-3.5 h-3.5 text-amber-400" />
+                2. Prochaines étapes & Relances (auto J+7)
               </span>
-            </p>
+              <span className="text-[11px] font-mono font-bold text-amber-300">
+                {stats.alerts.length} alarme{stats.alerts.length > 1 ? 's' : ''} · {stats.interviews} entretien(s)
+              </span>
+            </div>
+            {stats.nextActionItems.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {stats.nextActionItems.slice(0, 3).map(({ job, step }) => (
+                  <button
+                    key={job.id}
+                    type="button"
+                    onClick={() => {
+                      selectJob(job.id);
+                      setActiveTab('ranking');
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] font-bold transition-colors cursor-pointer ${
+                      step.level === 'urgent'
+                        ? 'bg-amber-500/20 text-amber-200 border border-amber-400/50 hover:bg-amber-500/30'
+                        : 'bg-sky-500/15 text-sky-200 border border-sky-400/40 hover:bg-sky-500/25'
+                    }`}
+                  >
+                    <span>{step.label}</span>
+                    <span className="font-mono text-white/90">
+                      {step.date ? formatShortDate(step.date) : 'À fixer'}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[11px] text-slate-400">
+                Aucune relance ou échéance planifiée pour le moment.
+              </p>
+            )}
           </div>
+
+          {/* 3. Envoyées & Premier jalon manquant */}
+          <button
+            type="button"
+            onClick={() => {
+              setBucketFilter('sent');
+              setActiveTab('ranking');
+            }}
+            className="text-left bg-slate-900/80 hover:bg-slate-900 border border-slate-800 hover:border-sky-500/60 rounded-lg px-3 py-2.5 transition-colors cursor-pointer"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-sky-300 uppercase tracking-wide">
+                3. Déjà postulées
+              </span>
+              <span className="text-base font-extrabold tabular-nums text-white">
+                {stats.sentCount}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-300 mt-1 truncate">
+              {stats.missingFirstMilestoneCount > 0
+                ? `${stats.missingFirstMilestoneCount} fiche(s) sans date parution/ajout`
+                : `${companyStats.dueCount} entreprise(s) à visiter`}
+            </p>
+          </button>
         </div>
       </section>
 
@@ -1306,61 +1397,75 @@ export function JobSearchView({
       {/* TAB 1: CLASSEMENT & FICHE ÉDITABLE */}
       {activeTab === 'ranking' && jobs.length > 0 && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-          {/* Ranked Table */}
-          <div className="xl:col-span-7 bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+          {/* High-Contrast Ranked List */}
+          <div className="xl:col-span-7 bg-slate-100 border border-slate-300 rounded-xl overflow-hidden">
+            <div className="px-4 py-3 bg-white border-b border-slate-300 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-extrabold text-slate-900">
+                <h2 className="text-sm font-extrabold text-slate-950">
                   Liste triée par compatibilité ({rankedJobs.length} affichée(s))
                 </h2>
-                <p className="text-[11px] text-slate-500">
-                  Cochez la case à gauche pour écarter une offre qui ne vous intéresse pas · Cliquez sur une ligne pour modifier ses champs et jalons à droite.
+                <p className="text-[11px] text-slate-600">
+                  Cliquez sur une carte pour modifier ses dates, relances et analyser ses compétences à droite.
                 </p>
               </div>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-bold text-slate-500">
-                    <th className="py-2.5 px-2.5 w-12 text-center" title="Cocher pour marquer Pas intéressé">
-                      Écarter
-                    </th>
-                    <th className="py-2.5 px-2 w-12 text-center">Rang</th>
-                    <th className="py-2.5 px-3">Poste, Entreprise & Lien</th>
-                    <th className="py-2.5 px-2.5 w-24 text-right">Score</th>
-                    <th className="py-2.5 px-3 w-52">État & Jalons</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs">
-                  {rankedJobs.map((job, idx) => {
-                    const rankNum = idx + 1;
-                    const isSelected = selectedJob?.id === job.id;
-                    const alert = getJobFollowUpAlert(job, todayIso);
-                    const phase = getApplicationPhaseSummary(job);
-                    const isIgnored = isJobSnoozedOrIgnoredStatus(job.statut);
+            <div className="p-2.5 space-y-2.5">
+              {rankedJobs.map((job, idx) => {
+                const rankNum = idx + 1;
+                const isSelected = selectedJob?.id === job.id;
+                const nextStep = getEffectiveNextStep(job, todayIso);
+                const phase = getApplicationPhaseSummary(job);
+                const isIgnored = isJobSnoozedOrIgnoredStatus(job.statut);
+                const firstDate = job.dateParution || job.dateAjout;
+                const effectiveRelance =
+                  job.dateRelance ||
+                  (job.dateEnvoi ? addDaysIsoHelper(job.dateEnvoi, 7) : '');
 
-                    const milestones = [
-                      { key: 'Envoi', date: job.dateEnvoi },
-                      { key: 'Relance', date: job.dateRelance },
-                      { key: 'Entretien', date: job.dateEntretien },
-                      { key: 'Merci', date: job.dateRemerciement },
-                    ];
+                const milestones = [
+                  {
+                    key: 'Parut./Ajout',
+                    date: firstDate,
+                    missing: !firstDate,
+                    auto: false,
+                  },
+                  { key: 'Envoi', date: job.dateEnvoi, missing: false, auto: false },
+                  {
+                    key: 'Relance',
+                    date: effectiveRelance,
+                    missing: false,
+                    auto: !job.dateRelance && Boolean(job.dateEnvoi),
+                  },
+                  { key: 'Entretien', date: job.dateEntretien, missing: false, auto: false },
+                  { key: 'Merci', date: job.dateRemerciement, missing: false, auto: false },
+                ];
 
-                    return (
-                      <tr
-                        key={job.id}
-                        onClick={() => selectJob(job.id)}
-                        className={`cursor-pointer transition-colors align-top ${
-                          isSelected
-                            ? 'bg-sky-50/90'
-                            : isIgnored
-                            ? 'bg-slate-50/60 opacity-70 hover:opacity-100'
-                            : 'hover:bg-slate-50'
-                        }`}
-                      >
-                        <td
-                          className="py-3.5 px-2.5 text-center"
+                const accentBorder = isSelected
+                  ? 'border-l-sky-600'
+                  : nextStep?.level === 'urgent'
+                  ? 'border-l-amber-500'
+                  : job.scoreSur10 >= 8.5
+                  ? 'border-l-emerald-600'
+                  : job.scoreSur10 >= 7
+                  ? 'border-l-sky-500'
+                  : 'border-l-slate-300';
+
+                return (
+                  <div
+                    key={job.id}
+                    onClick={() => selectJob(job.id)}
+                    className={`rounded-xl border border-l-4 ${accentBorder} p-3.5 transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-sky-50/90 border-sky-400 ring-2 ring-sky-200 shadow-sm'
+                        : isIgnored
+                        ? 'bg-slate-50 border-slate-200 opacity-70 hover:opacity-100'
+                        : 'bg-white border-slate-300 hover:border-slate-400 shadow-xs'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <div
+                          className="pt-0.5 shrink-0"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <input
@@ -1374,15 +1479,21 @@ export function JobSearchView({
                             }
                             className="w-4 h-4 rounded border-slate-300 text-slate-700 focus:ring-sky-500 cursor-pointer"
                           />
-                        </td>
-                        <td className="py-3.5 px-2 text-center font-extrabold tabular-nums text-slate-700">
+                        </div>
+                        <span
+                          className={`w-6 h-6 rounded-md text-xs font-extrabold tabular-nums inline-flex items-center justify-center shrink-0 mt-0.5 ${
+                            rankNum <= 3
+                              ? 'bg-[#0B192C] text-white'
+                              : 'bg-slate-200 text-slate-800'
+                          }`}
+                        >
                           {rankNum}
-                        </td>
-                        <td className="py-3.5 px-3 space-y-1">
-                          <p className="font-extrabold text-slate-950 leading-snug">
+                        </span>
+                        <div className="min-w-0 space-y-1">
+                          <p className="text-sm font-extrabold text-slate-950 leading-snug">
                             {job.entreprise} — {job.poste}
                           </p>
-                          <p className="text-[11px] text-slate-500">
+                          <p className="text-xs text-slate-600">
                             {[
                               job.adresse,
                               job.distanceTemps,
@@ -1392,123 +1503,158 @@ export function JobSearchView({
                               .filter(Boolean)
                               .join(' · ')}
                           </p>
-                          <div className="flex flex-wrap items-center gap-3 pt-0.5">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+                            <span
+                              className={`font-mono ${
+                                firstDate ? 'text-slate-600' : 'font-bold text-amber-700'
+                              }`}
+                            >
+                              {job.dateParution
+                                ? `Parue ${formatFrDate(job.dateParution)}`
+                                : null}
+                              {job.dateParution && job.dateAjout ? ' · ' : null}
+                              {job.dateAjout
+                                ? `Ajoutée ${formatFrDate(job.dateAjout)}`
+                                : !job.dateParution
+                                ? '1er jalon : date parution / ajout manquante'
+                                : null}
+                            </span>
                             {job.lienAnnonce ? (
                               <a
                                 href={sanitizeExternalUrl(job.lienAnnonce)}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 onClick={(e) => e.stopPropagation()}
-                                className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 hover:underline"
+                                className="inline-flex items-center gap-1 font-bold text-sky-700 hover:underline"
                               >
                                 <ExternalLink className="w-3 h-3" />
                                 Ouvrir l’annonce
                               </a>
                             ) : (
-                              <span className="text-[11px] text-slate-400">
-                                Aucun lien ajouté
-                              </span>
+                              <span className="text-slate-400">Aucun lien</span>
                             )}
+                          </div>
+                        </div>
+                      </div>
 
-                            {alert.level !== 'none' && (
-                              <span
-                                className={`inline-flex items-center gap-1 text-[11px] font-bold ${
-                                  alert.level === 'urgent' ? 'text-amber-700' : 'text-sky-700'
+                      <div className="text-right shrink-0 space-y-1">
+                        <span
+                          className={`text-base font-extrabold tabular-nums ${
+                            job.scoreSur10 >= 8.5
+                              ? 'text-emerald-700'
+                              : job.scoreSur10 >= 7
+                              ? 'text-sky-700'
+                              : job.scoreSur10 >= 5
+                              ? 'text-amber-700'
+                              : 'text-slate-500'
+                          }`}
+                        >
+                          {formatScore(job.scoreSur10)}
+                          <span className="text-[11px] font-semibold text-slate-400"> /10</span>
+                        </span>
+                        <div className="w-16 h-1.5 bg-slate-200 rounded-full overflow-hidden ml-auto">
+                          <div
+                            className={`h-full rounded-full ${
+                              job.scoreSur10 >= 8.5
+                                ? 'bg-emerald-600'
+                                : job.scoreSur10 >= 7
+                                ? 'bg-sky-600'
+                                : job.scoreSur10 >= 5
+                                ? 'bg-amber-500'
+                                : 'bg-slate-400'
+                            }`}
+                            style={{ width: `${Math.min(100, job.scoreSur10 * 10)}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Status + Next Step Alarm + 5-Step Jalons Bar */}
+                    <div className="mt-3 pt-2.5 border-t border-slate-200 grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+                      <div className="md:col-span-5 space-y-1">
+                        <div
+                          className={`text-xs font-extrabold flex items-center gap-1 ${phase.toneClass}`}
+                        >
+                          {phase.isSent ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                          ) : (
+                            <Clock className="w-3.5 h-3.5 shrink-0" />
+                          )}
+                          <span>{phase.label}</span>
+                          {job.dateEnvoi && (
+                            <span className="font-normal text-slate-500">
+                              ({formatShortDate(job.dateEnvoi)})
+                            </span>
+                          )}
+                        </div>
+                        {nextStep && (
+                          <div
+                            className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2 py-0.5 rounded-md ${
+                              nextStep.level === 'urgent'
+                                ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                                : nextStep.level === 'soon'
+                                ? 'bg-sky-100 text-sky-900 border border-sky-300'
+                                : nextStep.level === 'planned'
+                                ? 'bg-slate-100 text-slate-800 border border-slate-300'
+                                : 'text-slate-500'
+                            }`}
+                          >
+                            <Bell className="w-3 h-3 shrink-0" />
+                            <span className="truncate">
+                              {nextStep.label} · {nextStep.detail}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="md:col-span-7 grid grid-cols-5 gap-1.5">
+                        {milestones.map((m) => {
+                          const filled = Boolean(m.date);
+                          return (
+                            <div key={m.key} className="text-left">
+                              <div
+                                className={`h-1.5 rounded-full mb-1 ${
+                                  filled
+                                    ? m.auto
+                                      ? 'bg-amber-400'
+                                      : 'bg-emerald-600'
+                                    : m.missing
+                                    ? 'bg-amber-300'
+                                    : 'bg-slate-200'
+                                }`}
+                              />
+                              <div
+                                className={`text-[10px] leading-tight truncate ${
+                                  filled
+                                    ? 'font-bold text-slate-800'
+                                    : m.missing
+                                    ? 'font-bold text-amber-700'
+                                    : 'text-slate-400'
                                 }`}
                               >
-                                <Bell className="w-3 h-3 shrink-0" />
-                                {alert.label}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-2.5 text-right">
-                          <div className="inline-flex flex-col items-end gap-1">
-                            <span
-                              className={`text-sm font-extrabold tabular-nums ${
-                                job.scoreSur10 >= 8.5
-                                  ? 'text-emerald-700'
-                                  : job.scoreSur10 >= 7
-                                  ? 'text-sky-700'
-                                  : job.scoreSur10 >= 5
-                                  ? 'text-amber-700'
-                                  : 'text-slate-500'
-                              }`}
-                            >
-                              {formatScore(job.scoreSur10)}
-                              <span className="text-[11px] font-semibold text-slate-400"> /10</span>
-                            </span>
-                            <div className="w-16 h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                              <div
-                                className={`h-full rounded-full ${
-                                  job.scoreSur10 >= 8.5
-                                    ? 'bg-emerald-600'
-                                    : job.scoreSur10 >= 7
-                                    ? 'bg-sky-600'
-                                    : job.scoreSur10 >= 5
-                                    ? 'bg-amber-500'
-                                    : 'bg-slate-400'
-                                }`}
-                                style={{ width: `${Math.min(100, job.scoreSur10 * 10)}%` }}
-                              />
+                                {m.key}
+                              </div>
+                              <div className="text-[10px] font-mono tabular-nums text-slate-600">
+                                {filled
+                                  ? `${formatShortDate(m.date)}${m.auto ? '*' : ''}`
+                                  : m.missing
+                                  ? 'Manque'
+                                  : '—'}
+                              </div>
                             </div>
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-3 space-y-2">
-                          <div>
-                            <div
-                              className={`text-xs font-extrabold flex items-center gap-1 ${phase.toneClass}`}
-                            >
-                              {phase.isSent ? (
-                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                              ) : (
-                                <Clock className="w-3.5 h-3.5 shrink-0" />
-                              )}
-                              <span>{phase.label}</span>
-                            </div>
-                            <p className="text-[11px] text-slate-500 tabular-nums mt-0.5">
-                              {phase.subLabel}
-                            </p>
-                          </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
 
-                          {/* Crisp 4-step Jalons strip */}
-                          <div className="grid grid-cols-4 gap-1 pt-1 border-t border-slate-100">
-                            {milestones.map((m) => {
-                              const filled = Boolean(m.date);
-                              return (
-                                <div key={m.key} className="text-left">
-                                  <div
-                                    className={`h-1 rounded-full mb-1 ${
-                                      filled ? 'bg-emerald-600' : 'bg-slate-200'
-                                    }`}
-                                  />
-                                  <div
-                                    className={`text-[10px] leading-tight ${
-                                      filled ? 'font-bold text-slate-800' : 'text-slate-400'
-                                    }`}
-                                  >
-                                    {m.key}
-                                  </div>
-                                  <div className="text-[10px] font-mono tabular-nums text-slate-500">
-                                    {filled ? formatShortDate(m.date) : '—'}
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {rankedJobs.length === 0 && (
-                    <tr>
-                      <td colSpan={5} className="py-8 text-center text-xs text-slate-500">
-                        Aucune offre ne correspond aux filtres actuels. Décochez « Masquer écartées / plus tard » ou passez sur « Toutes actives ».
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+              {rankedJobs.length === 0 && (
+                <div className="py-10 text-center text-xs text-slate-600 bg-white rounded-xl border border-slate-200">
+                  Aucune offre ne correspond aux filtres actuels. Décochez « Masquer écartées / plus tard » ou passez sur « Toutes actives ».
+                </div>
+              )}
             </div>
           </div>
 
@@ -1551,11 +1697,21 @@ export function JobSearchView({
                 <div className="flex flex-wrap items-center gap-2">
                   <select
                     value={selectedJob.statut}
-                    onChange={(e) =>
-                      updateJob(selectedJob.id, {
-                        statut: e.target.value as JobApplicationStatus,
-                      })
-                    }
+                    onChange={(e) => {
+                      const nextStatus = e.target.value as JobApplicationStatus;
+                      if (nextStatus === 'Envoyée' && !selectedJob.dateEnvoi) {
+                        const rel = addDaysIso(todayIso, 7);
+                        updateJob(selectedJob.id, {
+                          statut: nextStatus,
+                          dateEnvoi: todayIso,
+                          dateRelance: selectedJob.dateRelance || rel,
+                          prochaineEtapeDate: selectedJob.dateRelance || rel,
+                          prochaineEtapeLabel: `Relancer ${selectedJob.entreprise}`,
+                        });
+                      } else {
+                        updateJob(selectedJob.id, { statut: nextStatus });
+                      }
+                    }}
                     className={`text-xs font-bold border rounded-lg px-2.5 py-1.5 ${getStatusTextClass(
                       selectedJob.statut
                     )}`}
@@ -1596,6 +1752,59 @@ export function JobSearchView({
                     Pas intéressé
                   </button>
                 </div>
+
+                {/* Prochaine étape & Alarme (synchro Calendrier) */}
+                {(() => {
+                  const step = getEffectiveNextStep(selectedJob, todayIso);
+                  if (!step) return null;
+                  return (
+                    <div
+                      className={`rounded-xl border p-3 flex flex-wrap items-center justify-between gap-2 text-xs ${
+                        step.level === 'urgent'
+                          ? 'bg-amber-50 border-amber-300 text-amber-950'
+                          : step.level === 'soon'
+                          ? 'bg-sky-50 border-sky-300 text-sky-950'
+                          : 'bg-slate-50 border-slate-200 text-slate-800'
+                      }`}
+                    >
+                      <div className="space-y-0.5 min-w-0">
+                        <p className="font-extrabold flex items-center gap-1.5">
+                          <Bell className="w-3.5 h-3.5 shrink-0" />
+                          <span>Prochaine étape : {step.label}</span>
+                        </p>
+                        <p className="text-[11px] font-medium opacity-90">
+                          {step.detail} · synchronisé dans le Calendrier Unifié
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        {step.kind === 'relance' && step.isSuggestedDate && step.date && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateJob(selectedJob.id, {
+                                dateRelance: step.date,
+                                prochaineEtapeDate: step.date,
+                                prochaineEtapeLabel: `Relancer ${selectedJob.entreprise}`,
+                              })
+                            }
+                            className="px-2.5 py-1 text-[11px] font-bold bg-[#0B192C] hover:bg-slate-800 text-white rounded-md cursor-pointer"
+                          >
+                            Fixer relance {formatShortDate(step.date)}
+                          </button>
+                        )}
+                        {step.kind === 'relance' && (
+                          <button
+                            type="button"
+                            onClick={() => handleMarkFollowedUpToday(selectedJob)}
+                            className="px-2.5 py-1 text-[11px] font-bold bg-amber-600 hover:bg-amber-500 text-white rounded-md cursor-pointer"
+                          >
+                            Relancée ajd
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Inline Editor: Offer Details, Link & Salary */}
                 <div className="border-t border-slate-200 pt-4 space-y-3">
@@ -1888,6 +2097,74 @@ export function JobSearchView({
                   </h4>
 
                   <div className="space-y-2 text-xs">
+                    {/* 0. Premier jalon : Parution & Ajout */}
+                    <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-extrabold text-slate-800">
+                          0. Parution & Ajout (1er jalon)
+                        </span>
+                        {!selectedJob.dateParution && !selectedJob.dateAjout && (
+                          <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">
+                            À renseigner
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[11px] font-semibold text-slate-600">
+                            Parution :
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="date"
+                              value={selectedJob.dateParution || ''}
+                              onChange={(e) =>
+                                updateJob(selectedJob.id, {
+                                  dateParution: e.target.value,
+                                })
+                              }
+                              className="px-1.5 py-1 font-mono text-[11px] border border-slate-300 rounded bg-white"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateJob(selectedJob.id, { dateParution: todayIso })
+                              }
+                              className="px-1.5 py-1 text-[10px] font-bold bg-white border border-slate-300 hover:bg-sky-50 text-slate-700 rounded cursor-pointer"
+                            >
+                              Ajd
+                            </button>
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[11px] font-semibold text-slate-600">
+                            Ajout :
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="date"
+                              value={selectedJob.dateAjout || ''}
+                              onChange={(e) =>
+                                updateJob(selectedJob.id, {
+                                  dateAjout: e.target.value,
+                                })
+                              }
+                              className="px-1.5 py-1 font-mono text-[11px] border border-slate-300 rounded bg-white"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateJob(selectedJob.id, { dateAjout: todayIso })
+                              }
+                              className="px-1.5 py-1 text-[10px] font-bold bg-white border border-slate-300 hover:bg-sky-50 text-slate-700 rounded cursor-pointer"
+                            >
+                              Ajd
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
                     {/* 1. Envoi */}
                     <div className="flex flex-wrap items-center justify-between gap-2 py-1">
                       <span className="font-bold text-slate-700 w-28 shrink-0">
@@ -1899,8 +2176,23 @@ export function JobSearchView({
                           value={selectedJob.dateEnvoi}
                           onChange={(e) => {
                             const val = e.target.value;
+                            const autoRelance = val
+                              ? selectedJob.dateRelance || addDaysIso(val, 7)
+                              : selectedJob.dateRelance;
+                            const wasPreSend = /préparer\s*&\s*envoyer/i.test(
+                              selectedJob.prochaineEtapeLabel || ''
+                            );
                             updateJob(selectedJob.id, {
                               dateEnvoi: val,
+                              dateRelance: autoRelance,
+                              prochaineEtapeDate: val
+                                ? autoRelance
+                                : selectedJob.prochaineEtapeDate,
+                              prochaineEtapeLabel: val
+                                ? wasPreSend || !selectedJob.prochaineEtapeLabel
+                                  ? `Relancer ${selectedJob.entreprise}`
+                                  : selectedJob.prochaineEtapeLabel
+                                : selectedJob.prochaineEtapeLabel,
                               statut:
                                 val && selectedJob.statut === 'À postuler'
                                   ? 'Envoyée'
@@ -1940,18 +2232,31 @@ export function JobSearchView({
                         <input
                           type="date"
                           value={selectedJob.dateRelance}
-                          onChange={(e) =>
-                            updateJob(selectedJob.id, { dateRelance: e.target.value })
-                          }
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            updateJob(selectedJob.id, {
+                              dateRelance: val,
+                              prochaineEtapeDate: val || selectedJob.prochaineEtapeDate,
+                              prochaineEtapeLabel: val
+                                ? `Relancer ${selectedJob.entreprise}`
+                                : selectedJob.prochaineEtapeLabel,
+                            });
+                          }}
                           className="px-2 py-1 font-mono border border-slate-300 rounded-md bg-white"
                         />
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            const target = addDaysIso(
+                              selectedJob.dateEnvoi || todayIso,
+                              7
+                            );
                             updateJob(selectedJob.id, {
-                              dateRelance: addDaysIso(selectedJob.dateEnvoi || todayIso, 7),
-                            })
-                          }
+                              dateRelance: target,
+                              prochaineEtapeDate: target,
+                              prochaineEtapeLabel: `Relancer ${selectedJob.entreprise}`,
+                            });
+                          }}
                           className="px-2 py-1 text-[11px] font-bold bg-slate-100 hover:bg-sky-100 text-slate-700 rounded cursor-pointer"
                         >
                           +7j
@@ -2141,9 +2446,19 @@ export function JobSearchView({
 
                 {/* 5-Axis Breakdown */}
                 <div className="border-t border-slate-200 pt-4 space-y-2.5">
-                  <h4 className="text-xs font-extrabold uppercase tracking-wide text-slate-500">
-                    Décomposition Compatibilité CV Alberto
-                  </h4>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="text-xs font-extrabold uppercase tracking-wide text-slate-500">
+                      Analyse Compétences & Compatibilité CV
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={() => handleRecalculateSkills(selectedJob)}
+                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-md cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      Recalculer compétences
+                    </button>
+                  </div>
                   {[
                     {
                       label: 'Méthodes & Industrialisation',
@@ -2188,7 +2503,7 @@ export function JobSearchView({
                   <div className="space-y-1.5">
                     <h4 className="text-xs font-extrabold uppercase tracking-wide text-emerald-700 flex items-center gap-1.5">
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      Points forts CV face à l’offre
+                      Points forts CV détectés sur cette annonce
                     </h4>
                     <ul className="space-y-1 text-xs text-slate-700">
                       {selectedJob.matchingSkills.map((sk, i) => (
