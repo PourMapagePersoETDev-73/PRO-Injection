@@ -366,7 +366,7 @@ export function LauncherView({
             <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-[11px] font-bold text-sky-400">
-                  Système officiel HotRunner · {activeHeroProduct.plateSummary}
+                  Système HotRunner · {activeHeroProduct.plateSummary}
                 </p>
                 <p className="text-sm font-extrabold text-white truncate">
                   {activeHeroProduct.name} ·{' '}

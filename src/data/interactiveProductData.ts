@@ -1,7 +1,7 @@
 import hotrunnerBimaterialImg from '../assets/images/hotrunner_bimaterial_realiste_1795809541841.jpg';
 import hotrunnerLateralImg from '../assets/images/hotrunner_lateral_fixed_1796202419622.jpg';
 import hotrunnerModulflowImg from '../assets/images/hotrunner_modulflow_realiste_1795809538585.jpg';
-import hotrunnerOptimaxImg from '../assets/images/hotrunner_optimax_realiste_1795809539606.jpg';
+import hotrunnerOptimaxImg from '../assets/images/hotrunner_optimax_clean_1797000108416.jpg';
 import hotrunnerRunflowImg from '../assets/images/hotrunner_runflow_realiste_1795810816865.jpg';
 import hotrunnerStepflowImg from '../assets/images/hotrunner_stepflow_realiste_1795809539909.jpg';
 import type { EnergyKey, NozzleClass, NozzleLetter, RegulationKey, ViscosityLevel } from '../types/app';
