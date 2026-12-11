@@ -326,6 +326,7 @@ export interface Industry40State {
 export type JobApplicationStatus =
   | 'À analyser'
   | 'À postuler'
+  | 'Standby'
   | 'Envoyée'
   | 'À relancer'
   | 'Entretien'
@@ -351,6 +352,7 @@ export interface JobApplicationRecord {
   compatibilitePct: number; // 0..100
   dateAjout: string; // YYYY-MM-DD or raw display
   dateParution?: string; // YYYY-MM-DD (date de publication de l'annonce)
+  dateRappelStandby?: string; // YYYY-MM-DD (date de rappel si offre mise en Standby)
   entreprise: string;
   adresse: string;
   descriptionRapide: string;

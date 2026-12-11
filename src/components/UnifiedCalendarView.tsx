@@ -30,7 +30,8 @@ import {
 import {
   addDaysIso,
   isJobClosedStatus,
-  isJobSnoozedOrIgnoredStatus,
+  isJobIgnoredStatus,
+  isJobStandbyStatus,
 } from '../data/jobSearchData';
 import type {
   CalendarEventCategory,
@@ -77,7 +78,11 @@ const MONTH_NAMES_FR = [
 const WEEKDAYS_FR = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
 
 function getTodayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 function toIsoDate(year: number, monthIndex0: number, day: number): string {
@@ -209,9 +214,26 @@ export function UnifiedCalendarView({
   const allEvents = useMemo<CalendarEventItem[]>(() => {
     const merged: CalendarEventItem[] = [...customEvents];
 
-    // Derive Job Search mailing, follow-up & interview dates
+    // Derive Job Search mailing, follow-up, standby & interview dates
     for (const j of jobs) {
-      if (isJobClosedStatus(j.statut) || isJobSnoozedOrIgnoredStatus(j.statut)) continue;
+      if (isJobClosedStatus(j.statut) || isJobIgnoredStatus(j.statut)) continue;
+      if (isJobStandbyStatus(j.statut)) {
+        const standbyDate = j.dateRappelStandby || j.prochaineEtapeDate;
+        if (standbyDate) {
+          merged.push({
+            id: `job-standby-${j.id}`,
+            title: `Rappel Standby · ${j.entreprise} (${j.poste})`,
+            date: standbyDate,
+            category: 'emploi',
+            done: false,
+            linkedJobId: j.id,
+            isSystemSynced: true,
+            priority: 'normal',
+            description: j.notes || 'Offre temporisée (Standby) à réévaluer',
+          });
+        }
+        continue;
+      }
       if (j.dateEnvoi) {
         merged.push({
           id: `job-sent-${j.id}`,

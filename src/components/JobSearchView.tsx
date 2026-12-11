@@ -32,15 +32,17 @@ import {
 } from 'lucide-react';
 import { ENGINEERING_SITUATIONS } from '../data/cvProfileData';
 import {
-  addDaysIso as addDaysIsoHelper,
+  addDaysIso,
   exportJobsToCsv,
   formatFrDate,
   getCompanyWatchStatus,
   getEffectiveNextStep,
   getJobFollowUpAlert,
   isJobClosedStatus,
+  isJobIgnoredStatus,
   isJobSentOrInProgressStatus,
   isJobSnoozedOrIgnoredStatus,
+  isJobStandbyStatus,
   JOB_STATUS_OPTIONS,
 } from '../data/jobSearchData';
 import {
@@ -55,7 +57,7 @@ import type {
 } from '../types/app';
 
 export type JobTrackerTabId = 'ranking' | 'excel' | 'companies' | 'submit' | 'planning';
-type ApplicationBucketFilter = 'all' | 'to_apply' | 'sent';
+type ApplicationBucketFilter = 'all' | 'to_apply' | 'sent' | 'standby';
 type CompanyBucketFilter = 'all' | 'due' | 'favorites';
 
 interface JobSearchViewProps {
@@ -71,14 +73,11 @@ interface JobSearchViewProps {
 }
 
 function getTodayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function addDaysIso(isoDate: string, days: number): string {
-  const dt = new Date(`${isoDate}T00:00:00`);
-  if (Number.isNaN(dt.getTime())) return isoDate;
-  dt.setDate(dt.getDate() + days);
-  return dt.toISOString().slice(0, 10);
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 function formatScore(score: number): string {
@@ -108,8 +107,9 @@ function getStatusTextClass(status: JobApplicationStatus): string {
       return 'text-sky-800 bg-sky-50 border-sky-200';
     case 'À postuler':
       return 'text-indigo-800 bg-indigo-50 border-indigo-200';
+    case 'Standby':
     case 'En pause / Plus tard':
-      return 'text-slate-700 bg-slate-100 border-slate-300';
+      return 'text-violet-800 bg-violet-50 border-violet-200';
     case 'Pas intéressé':
     case 'NÉGATIF':
     case 'Poste pourvu':
@@ -158,12 +158,13 @@ function getApplicationPhaseSummary(job: JobApplicationRecord): {
       toneClass: 'text-sky-700',
     };
   }
-  if (job.statut === 'En pause / Plus tard') {
+  if (isJobStandbyStatus(job.statut)) {
+    const rDate = job.dateRappelStandby || job.prochaineEtapeDate;
     return {
       isSent: false,
-      label: 'Plus tard (en pause)',
-      subLabel: 'Mise de côté temporairement',
-      toneClass: 'text-slate-600',
+      label: 'Standby (temporisée)',
+      subLabel: rDate ? `Rappel le ${formatFrDate(rDate)}` : 'Date de rappel à fixer',
+      toneClass: 'text-violet-700',
     };
   }
   if (job.statut === 'Pas intéressé') {
@@ -267,7 +268,9 @@ export function JobSearchView({
   // Statistics & upcoming next steps for top actionable recap
   const stats = useMemo(() => {
     const closed = jobs.filter((j) => isJobClosedStatus(j.statut));
-    const ignored = jobs.filter((j) => isJobSnoozedOrIgnoredStatus(j.statut));
+    const standby = jobs.filter((j) => isJobStandbyStatus(j.statut));
+    const ignored = jobs.filter((j) => isJobIgnoredStatus(j.statut));
+    const snoozedOrIgnored = jobs.filter((j) => isJobSnoozedOrIgnoredStatus(j.statut));
     const active = jobs.filter(
       (j) => !isJobClosedStatus(j.statut) && !isJobSnoozedOrIgnoredStatus(j.statut)
     );
@@ -276,23 +279,32 @@ export function JobSearchView({
       .sort((a, b) => b.scoreSur10 - a.scoreSur10);
     const sent = active.filter((j) => isJobSentOrInProgressStatus(j.statut));
     const best = active.reduce((max, j) => (j.scoreSur10 > max ? j.scoreSur10 : max), 0);
-    const alerts = active
+    const avgScore =
+      active.length > 0
+        ? active.reduce((sum, j) => sum + j.scoreSur10, 0) / active.length
+        : 0;
+    const actionPool = [...active, ...standby];
+    const alerts = actionPool
       .map((j) => ({ job: j, alert: getJobFollowUpAlert(j, todayIso) }))
       .filter((x) => x.alert.level !== 'none');
-    const nextActionItems = active
+    const nextActionItems = actionPool
       .map((j) => ({ job: j, step: getEffectiveNextStep(j, todayIso) }))
       .filter(
         (x): x is { job: JobApplicationRecord; step: NonNullable<ReturnType<typeof getEffectiveNextStep>> } =>
-          Boolean(x.step && (x.step.kind === 'relance' || x.step.kind === 'interview' || x.step.date))
+          Boolean(
+            x.step &&
+              (x.step.kind === 'relance' ||
+                x.step.kind === 'interview' ||
+                (x.step.kind === 'standby' && x.step.date) ||
+                x.step.date)
+          )
       )
       .sort((a, b) => {
         const da = a.step.date || '9999-12-31';
         const db = b.step.date || '9999-12-31';
         return da.localeCompare(db);
       });
-    const missingFirstMilestoneCount = active.filter(
-      (j) => !j.dateAjout && !j.dateParution
-    ).length;
+    const missingParuCount = active.filter((j) => !j.dateParution).length;
     const interviews = active.filter(
       (j) => j.statut === 'Entretien' || Boolean(j.dateEntretien)
     ).length;
@@ -302,12 +314,15 @@ export function JobSearchView({
       toApplyCount: toApply.length,
       topToApply: toApply[0] ?? null,
       sentCount: sent.length,
+      standbyCount: standby.length,
       ignoredCount: ignored.length,
+      snoozedOrIgnoredCount: snoozedOrIgnored.length,
       closedCount: closed.length,
       bestScore: best,
+      avgScore,
       alerts,
       nextActionItems,
-      missingFirstMilestoneCount,
+      missingParuCount,
       urgentCount: alerts.filter((a) => a.alert.level === 'urgent').length,
       interviews,
     };
@@ -318,8 +333,12 @@ export function JobSearchView({
     const q = searchQuery.trim().toLowerCase();
     return [...jobs]
       .filter((j) => {
-        if (hideClosed && isJobClosedStatus(j.statut)) return false;
-        if (hideIgnored && isJobSnoozedOrIgnoredStatus(j.statut)) return false;
+        if (bucketFilter === 'standby') {
+          if (!isJobStandbyStatus(j.statut)) return false;
+        } else {
+          if (hideClosed && isJobClosedStatus(j.statut)) return false;
+          if (hideIgnored && isJobSnoozedOrIgnoredStatus(j.statut)) return false;
+        }
         if (bucketFilter === 'to_apply') {
           if (
             isJobClosedStatus(j.statut) ||
@@ -349,8 +368,12 @@ export function JobSearchView({
     const q = searchQuery.trim().toLowerCase();
     return [...jobs]
       .filter((j) => {
-        if (hideClosed && isJobClosedStatus(j.statut)) return false;
-        if (hideIgnored && isJobSnoozedOrIgnoredStatus(j.statut)) return false;
+        if (bucketFilter === 'standby') {
+          if (!isJobStandbyStatus(j.statut)) return false;
+        } else {
+          if (hideClosed && isJobClosedStatus(j.statut)) return false;
+          if (hideIgnored && isJobSnoozedOrIgnoredStatus(j.statut)) return false;
+        }
         if (statusFilter !== 'ALL' && j.statut !== statusFilter) return false;
         if (bucketFilter === 'to_apply' && isJobSentOrInProgressStatus(j.statut)) return false;
         if (bucketFilter === 'sent' && !isJobSentOrInProgressStatus(j.statut)) return false;
@@ -440,12 +463,28 @@ export function JobSearchView({
   };
 
   const handleToggleIgnoreJob = (job: JobApplicationRecord) => {
-    const currentlyIgnored = isJobSnoozedOrIgnoredStatus(job.statut);
+    const currentlyIgnored = isJobIgnoredStatus(job.statut);
     if (currentlyIgnored) {
       const restoredStatus: JobApplicationStatus = job.dateEnvoi ? 'Envoyée' : 'À postuler';
       updateJob(job.id, { statut: restoredStatus });
     } else {
       updateJob(job.id, { statut: 'Pas intéressé' });
+    }
+  };
+
+  const handleToggleStandbyJob = (job: JobApplicationRecord, reminderDate?: string) => {
+    const currentlyStandby = isJobStandbyStatus(job.statut);
+    if (currentlyStandby && !reminderDate) {
+      const restoredStatus: JobApplicationStatus = job.dateEnvoi ? 'Envoyée' : 'À postuler';
+      updateJob(job.id, { statut: restoredStatus });
+    } else {
+      const targetDate = reminderDate ?? (job.dateRappelStandby || addDaysIso(todayIso, 7));
+      updateJob(job.id, {
+        statut: 'Standby',
+        dateRappelStandby: targetDate,
+        prochaineEtapeDate: targetDate,
+        prochaineEtapeLabel: `Rappel Standby ${job.entreprise}`,
+      });
     }
   };
 
@@ -918,7 +957,13 @@ export function JobSearchView({
 
   const planningRows = useMemo(() => {
     return jobs
-      .filter((j) => !isJobClosedStatus(j.statut) && !isJobSnoozedOrIgnoredStatus(j.statut))
+      .filter(
+        (j) =>
+          !isJobClosedStatus(j.statut) &&
+          !isJobIgnoredStatus(j.statut) &&
+          (!isJobStandbyStatus(j.statut) ||
+            Boolean(j.dateRappelStandby || j.prochaineEtapeDate))
+      )
       .map((j) => ({
         job: j,
         alert: getJobFollowUpAlert(j, todayIso),
@@ -1069,15 +1114,16 @@ export function JobSearchView({
 
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
-      {/* Compact Action-First Header + Operational Recap */}
+      {/* Compact Action-First Header + High-Contrast Operational Recap */}
       <section className="bg-[#0B192C] text-white rounded-xl border border-slate-800 p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h1 className="text-lg sm:text-xl font-extrabold tracking-tight">
+            <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
               Suivi Candidatures & Relances
             </h1>
-            <span className="text-xs font-mono text-sky-400">
+            <span className="text-xs font-mono text-sky-300 tabular-nums">
               {stats.activeCount} actives · {stats.toApplyCount} à envoyer · {stats.sentCount} envoyées
+              {stats.standbyCount > 0 ? ` · ${stats.standbyCount} standby` : ''}
             </span>
           </div>
 
@@ -1086,24 +1132,24 @@ export function JobSearchView({
               <button
                 type="button"
                 onClick={onOpenCalendar}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-white/10 hover:bg-white/20 text-white border border-white/20 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
               >
-                <Calendar className="w-3.5 h-3.5 text-sky-400" />
+                <Calendar className="w-3.5 h-3.5 text-sky-300" />
                 Calendrier ({stats.alerts.length} alerte{stats.alerts.length > 1 ? 's' : ''})
               </button>
             )}
             <button
               type="button"
               onClick={handleDownloadCsv}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-white/10 hover:bg-white/20 text-white border border-white/20 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Download className="w-3.5 h-3.5 text-emerald-400" />
+              <Download className="w-3.5 h-3.5 text-emerald-300" />
               Export Excel
             </button>
             <button
               type="button"
               onClick={openCleanSubmitForm}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-sky-500 hover:bg-sky-400 text-white rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
               Soumettre une offre
@@ -1111,40 +1157,42 @@ export function JobSearchView({
           </div>
         </div>
 
-        {/* Actionable Operational Recap Strip (replaces passive top 1/3) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-3 border-t border-slate-800">
-          {/* 1. À envoyer */}
+        {/* High-Contrast Light Operational Cards (State 1, 2, 3) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+          {/* 1. À postuler */}
           <button
             type="button"
             onClick={() => {
               setBucketFilter('to_apply');
               setActiveTab('ranking');
             }}
-            className="text-left bg-slate-900/80 hover:bg-slate-900 border border-slate-800 hover:border-indigo-500/60 rounded-lg px-3 py-2.5 transition-colors cursor-pointer"
+            className={`text-left bg-white hover:bg-indigo-50/90 text-slate-950 border-2 rounded-xl px-3.5 py-2.5 transition-colors cursor-pointer ${
+              bucketFilter === 'to_apply' ? 'border-indigo-500 ring-2 ring-indigo-300' : 'border-slate-200'
+            }`}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-bold text-indigo-300 uppercase tracking-wide">
+              <span className="text-[11px] font-extrabold text-indigo-800 tracking-wide">
                 1. À postuler
               </span>
-              <span className="text-base font-extrabold tabular-nums text-white">
+              <span className="text-xl font-extrabold tabular-nums text-slate-950">
                 {stats.toApplyCount}
               </span>
             </div>
-            <p className="text-[11px] text-slate-300 truncate mt-1">
+            <p className="text-[11px] font-medium text-slate-700 truncate mt-1">
               {stats.topToApply
                 ? `Priorité : ${stats.topToApply.entreprise} (${formatScore(stats.topToApply.scoreSur10)}/10)`
                 : 'Aucune candidature en attente'}
             </p>
           </button>
 
-          {/* 2. Prochaines relances & alarmes */}
-          <div className="sm:col-span-2 bg-slate-900/90 border border-amber-500/40 rounded-lg px-3 py-2">
-            <div className="flex items-center justify-between gap-2 mb-1">
-              <span className="text-[11px] font-bold text-amber-300 uppercase tracking-wide flex items-center gap-1.5">
-                <Bell className="w-3.5 h-3.5 text-amber-400" />
-                2. Prochaines étapes & Relances (auto J+7)
+          {/* 2. Prochaines étapes, Relances & Standby */}
+          <div className="sm:col-span-2 bg-amber-50 text-amber-950 border-2 border-amber-300 rounded-xl px-3.5 py-2.5">
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <span className="text-[11px] font-extrabold text-amber-950 tracking-wide flex items-center gap-1.5">
+                <Bell className="w-3.5 h-3.5 text-amber-700" />
+                2. Prochaines étapes & Relances (J+7 auto)
               </span>
-              <span className="text-[11px] font-mono font-bold text-amber-300">
+              <span className="text-[11px] font-mono font-bold text-amber-950 bg-amber-200/80 px-2 py-0.5 rounded tabular-nums">
                 {stats.alerts.length} alarme{stats.alerts.length > 1 ? 's' : ''} · {stats.interviews} entretien(s)
               </span>
             </div>
@@ -1155,74 +1203,97 @@ export function JobSearchView({
                     key={job.id}
                     type="button"
                     onClick={() => {
+                      if (isJobStandbyStatus(job.statut)) {
+                        setBucketFilter('standby');
+                      } else {
+                        setBucketFilter('all');
+                      }
                       selectJob(job.id);
                       setActiveTab('ranking');
                     }}
-                    className={`inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] font-bold transition-colors cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
                       step.level === 'urgent'
-                        ? 'bg-amber-500/20 text-amber-200 border border-amber-400/50 hover:bg-amber-500/30'
-                        : 'bg-sky-500/15 text-sky-200 border border-sky-400/40 hover:bg-sky-500/25'
+                        ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                        : 'bg-[#0B192C] hover:bg-slate-800 text-white'
                     }`}
                   >
-                    <span>{step.label}</span>
-                    <span className="font-mono text-white/90">
+                    <span className="truncate max-w-[190px]">{step.label}</span>
+                    <span className="font-mono text-sky-200 tabular-nums">
                       {step.date ? formatShortDate(step.date) : 'À fixer'}
                     </span>
                   </button>
                 ))}
               </div>
             ) : (
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] font-medium text-amber-900/80">
                 Aucune relance ou échéance planifiée pour le moment.
               </p>
             )}
           </div>
 
-          {/* 3. Envoyées & Premier jalon manquant */}
-          <button
-            type="button"
-            onClick={() => {
-              setBucketFilter('sent');
-              setActiveTab('ranking');
-            }}
-            className="text-left bg-slate-900/80 hover:bg-slate-900 border border-slate-800 hover:border-sky-500/60 rounded-lg px-3 py-2.5 transition-colors cursor-pointer"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-bold text-sky-300 uppercase tracking-wide">
-                3. Déjà postulées
+          {/* 3. Déjà postulées & Standby */}
+          <div className="bg-white text-slate-950 border-2 border-slate-200 rounded-xl px-3.5 py-2.5 flex flex-col justify-between">
+            <button
+              type="button"
+              onClick={() => {
+                setBucketFilter('sent');
+                setActiveTab('ranking');
+              }}
+              className="text-left w-full cursor-pointer hover:opacity-85"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-extrabold text-sky-800 tracking-wide">
+                  3. Déjà postulées
+                </span>
+                <span className="text-xl font-extrabold tabular-nums text-slate-950">
+                  {stats.sentCount}
+                </span>
+              </div>
+            </button>
+            <div className="flex items-center justify-between gap-2 mt-1 text-[11px]">
+              <span
+                className={`truncate font-semibold ${
+                  stats.missingParuCount > 0 ? 'text-amber-700' : 'text-slate-600'
+                }`}
+              >
+                {stats.missingParuCount > 0
+                  ? `${stats.missingParuCount} sans date paru`
+                  : 'Dates paru à jour'}
               </span>
-              <span className="text-base font-extrabold tabular-nums text-white">
-                {stats.sentCount}
-              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setBucketFilter('standby');
+                  setActiveTab('ranking');
+                }}
+                className="font-bold text-violet-800 hover:underline shrink-0 cursor-pointer tabular-nums"
+              >
+                Standby ({stats.standbyCount})
+              </button>
             </div>
-            <p className="text-[11px] text-slate-300 mt-1 truncate">
-              {stats.missingFirstMilestoneCount > 0
-                ? `${stats.missingFirstMilestoneCount} fiche(s) sans date parution/ajout`
-                : `${companyStats.dueCount} entreprise(s) à visiter`}
-            </p>
-          </button>
+          </div>
         </div>
       </section>
 
-      {/* Navigation Tabs + Triage Toolbar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      {/* Compact Single-Row Navigation Tabs + High-Signal Filter Bar */}
+      <div className="bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1">
             {[
-              { id: 'ranking' as const, label: 'Classement & Fiche Éditable', icon: Award },
-              { id: 'excel' as const, label: 'Tableau Suivi Excel', icon: FileSpreadsheet },
+              { id: 'ranking' as const, label: 'Classement & Fiche', icon: Award },
+              { id: 'excel' as const, label: 'Tableau Excel', icon: FileSpreadsheet },
               {
                 id: 'companies' as const,
                 label:
                   companyStats.dueCount > 0
-                    ? `Entreprises à suivre (${companyStats.dueCount} à voir)`
-                    : `Entreprises à suivre (${companies.length})`,
+                    ? `Entreprises (${companyStats.dueCount} à voir)`
+                    : `Entreprises (${companies.length})`,
                 icon: Building2,
               },
-              { id: 'submit' as const, label: 'Soumettre Offre (Lien / Texte + IA)', icon: Sparkles },
+              { id: 'submit' as const, label: 'Soumettre / IA', icon: Sparkles },
               {
                 id: 'planning' as const,
-                label: `Planning Jalons & Relances (${stats.alerts.length})`,
+                label: `Planning (${stats.alerts.length})`,
                 icon: Bell,
               },
             ].map((tab) => {
@@ -1235,7 +1306,7 @@ export function JobSearchView({
                   onClick={() =>
                     tab.id === 'submit' ? openCleanSubmitForm() : setActiveTab(tab.id)
                   }
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     active ? 'bg-[#0B192C] text-white' : 'text-slate-700 hover:bg-slate-100'
                   }`}
                 >
@@ -1246,7 +1317,7 @@ export function JobSearchView({
             })}
           </div>
 
-          {/* Base Management Buttons (Reset clean / Clear all to 0) */}
+          {/* Base Management Buttons */}
           {(activeTab === 'ranking' || activeTab === 'excel') && (
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               {onResetJobs && (
@@ -1259,7 +1330,7 @@ export function JobSearchView({
                   className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 border border-slate-200 rounded-lg cursor-pointer whitespace-nowrap"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  Restaurer base propre
+                  Restaurer base
                 </button>
               )}
 
@@ -1270,7 +1341,7 @@ export function JobSearchView({
                   className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50 border border-red-200 rounded-lg cursor-pointer whitespace-nowrap"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                  Vider tout (repartir de 0)
+                  Vider tout
                 </button>
               )}
 
@@ -1282,7 +1353,7 @@ export function JobSearchView({
                     onClick={handleClearAllConfirmed}
                     className="px-2 py-1 text-xs font-bold bg-red-600 hover:bg-red-700 text-white rounded cursor-pointer whitespace-nowrap"
                   >
-                    Confirmer (0 offre)
+                    Confirmer (0)
                   </button>
                   <button
                     type="button"
@@ -1298,21 +1369,24 @@ export function JobSearchView({
         </div>
 
         {(activeTab === 'ranking' || activeTab === 'excel') && (
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
-            {/* Segmented Bucket Filter: All vs To Apply vs Already Sent */}
-            <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2.5 border-t border-slate-100">
+            {/* Segmented Bucket Filter + Standby Tab */}
+            <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg">
               {[
-                { id: 'all' as const, label: `Toutes actives (${stats.activeCount})` },
+                { id: 'all' as const, label: `Actives (${stats.activeCount})` },
                 { id: 'to_apply' as const, label: `À postuler (${stats.toApplyCount})` },
-                { id: 'sent' as const, label: `Déjà postulées (${stats.sentCount})` },
+                { id: 'sent' as const, label: `Postulées (${stats.sentCount})` },
+                { id: 'standby' as const, label: `Standby (${stats.standbyCount})` },
               ].map((b) => (
                 <button
                   key={b.id}
                   type="button"
                   onClick={() => setBucketFilter(b.id)}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`px-2.5 py-1 text-xs font-bold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                     bucketFilter === b.id
-                      ? 'bg-white text-slate-900 shadow-sm'
+                      ? b.id === 'standby'
+                        ? 'bg-violet-700 text-white shadow-sm'
+                        : 'bg-white text-slate-900 shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -1321,7 +1395,21 @@ export function JobSearchView({
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center gap-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="hidden 2xl:inline-flex items-center gap-2 text-[11px] font-mono text-slate-600 tabular-nums pr-2 border-r border-slate-200">
+                <span>Moy. {formatScore(Number(stats.avgScore.toFixed(1)))}/10</span>
+                <span>·</span>
+                <span>Top {formatScore(stats.bestScore)}/10</span>
+                {stats.missingParuCount > 0 && (
+                  <>
+                    <span>·</span>
+                    <span className="text-amber-700 font-bold">
+                      {stats.missingParuCount} sans paru
+                    </span>
+                  </>
+                )}
+              </span>
+
               <div className="relative">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
@@ -1329,7 +1417,7 @@ export function JobSearchView({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Rechercher entreprise, poste, ville..."
-                  className="pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-sky-500 w-56"
+                  className="pl-8 pr-3 py-1 text-xs border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-sky-500 w-52"
                 />
               </div>
 
@@ -1340,7 +1428,7 @@ export function JobSearchView({
                   onChange={(e) => setHideIgnored(e.target.checked)}
                   className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
                 />
-                Masquer écartées / plus tard ({stats.ignoredCount})
+                Masquer écartées / standby ({stats.snoozedOrIgnoredCount})
               </label>
 
               <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer select-none">
@@ -1350,7 +1438,7 @@ export function JobSearchView({
                   onChange={(e) => setHideClosed(e.target.checked)}
                   className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
                 />
-                Masquer postes clos ({stats.closedCount})
+                Masquer clos ({stats.closedCount})
               </label>
             </div>
           </div>
@@ -1399,14 +1487,19 @@ export function JobSearchView({
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           {/* High-Contrast Ranked List */}
           <div className="xl:col-span-7 bg-slate-100 border border-slate-300 rounded-xl overflow-hidden">
-            <div className="px-4 py-3 bg-white border-b border-slate-300 flex flex-wrap items-center justify-between gap-2">
-              <div>
+            <div className="px-4 py-2.5 bg-white border-b border-slate-300 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
                 <h2 className="text-sm font-extrabold text-slate-950">
                   Liste triée par compatibilité ({rankedJobs.length} affichée(s))
                 </h2>
-                <p className="text-[11px] text-slate-600">
-                  Cliquez sur une carte pour modifier ses dates, relances et analyser ses compétences à droite.
-                </p>
+                <span className="text-[11px] text-slate-500">
+                  Cliquez sur une offre pour l’éditer à droite
+                </span>
+              </div>
+              <div className="flex items-center gap-2 text-[11px] font-mono text-slate-600 tabular-nums">
+                <span>Moy. {formatScore(Number(stats.avgScore.toFixed(1)))}/10</span>
+                <span>·</span>
+                <span>{stats.sentCount} envoyée(s)</span>
               </div>
             </div>
 
@@ -1416,17 +1509,19 @@ export function JobSearchView({
                 const isSelected = selectedJob?.id === job.id;
                 const nextStep = getEffectiveNextStep(job, todayIso);
                 const phase = getApplicationPhaseSummary(job);
-                const isIgnored = isJobSnoozedOrIgnoredStatus(job.statut);
-                const firstDate = job.dateParution || job.dateAjout;
+                const isIgnored = isJobIgnoredStatus(job.statut);
+                const isStandby = isJobStandbyStatus(job.statut);
+                const paruDate = job.dateParution || '';
+                const standbyReminder = job.dateRappelStandby || job.prochaineEtapeDate || '';
                 const effectiveRelance =
                   job.dateRelance ||
-                  (job.dateEnvoi ? addDaysIsoHelper(job.dateEnvoi, 7) : '');
+                  (job.dateEnvoi ? addDaysIso(job.dateEnvoi, 7) : '');
 
                 const milestones = [
                   {
-                    key: 'Parut./Ajout',
-                    date: firstDate,
-                    missing: !firstDate,
+                    key: 'Paru',
+                    date: paruDate,
+                    missing: !paruDate,
                     auto: false,
                   },
                   { key: 'Envoi', date: job.dateEnvoi, missing: false, auto: false },
@@ -1440,23 +1535,15 @@ export function JobSearchView({
                   { key: 'Merci', date: job.dateRemerciement, missing: false, auto: false },
                 ];
 
-                const accentBorder = isSelected
-                  ? 'border-l-sky-600'
-                  : nextStep?.level === 'urgent'
-                  ? 'border-l-amber-500'
-                  : job.scoreSur10 >= 8.5
-                  ? 'border-l-emerald-600'
-                  : job.scoreSur10 >= 7
-                  ? 'border-l-sky-500'
-                  : 'border-l-slate-300';
-
                 return (
                   <div
                     key={job.id}
                     onClick={() => selectJob(job.id)}
-                    className={`rounded-xl border border-l-4 ${accentBorder} p-3.5 transition-all cursor-pointer ${
+                    className={`rounded-xl border p-3.5 transition-all cursor-pointer ${
                       isSelected
-                        ? 'bg-sky-50/90 border-sky-400 ring-2 ring-sky-200 shadow-sm'
+                        ? 'bg-sky-50/80 border-2 border-sky-600 ring-2 ring-sky-200 shadow-sm'
+                        : isStandby
+                        ? 'bg-violet-50/40 border-violet-300 hover:border-violet-400'
                         : isIgnored
                         ? 'bg-slate-50 border-slate-200 opacity-70 hover:opacity-100'
                         : 'bg-white border-slate-300 hover:border-slate-400 shadow-xs'
@@ -1465,7 +1552,7 @@ export function JobSearchView({
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-start gap-2.5 min-w-0">
                         <div
-                          className="pt-0.5 shrink-0"
+                          className="pt-0.5 shrink-0 flex flex-col items-center gap-1.5"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <input
@@ -1475,7 +1562,7 @@ export function JobSearchView({
                             title={
                               isIgnored
                                 ? 'Réactiver cette offre'
-                                : 'Cocher : pas intéressé (masquer si le filtre est actif)'
+                                : 'Cocher : pas intéressé (écarter)'
                             }
                             className="w-4 h-4 rounded border-slate-300 text-slate-700 focus:ring-sky-500 cursor-pointer"
                           />
@@ -1506,19 +1593,18 @@ export function JobSearchView({
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
                             <span
                               className={`font-mono ${
-                                firstDate ? 'text-slate-600' : 'font-bold text-amber-700'
+                                paruDate ? 'text-slate-700 font-semibold' : 'font-bold text-amber-700'
                               }`}
                             >
-                              {job.dateParution
-                                ? `Parue ${formatFrDate(job.dateParution)}`
-                                : null}
-                              {job.dateParution && job.dateAjout ? ' · ' : null}
-                              {job.dateAjout
-                                ? `Ajoutée ${formatFrDate(job.dateAjout)}`
-                                : !job.dateParution
-                                ? '1er jalon : date parution / ajout manquante'
-                                : null}
+                              {paruDate
+                                ? `Parue le ${formatFrDate(paruDate)}`
+                                : 'Date parution manquante'}
                             </span>
+                            {job.matchingSkills.length > 0 && (
+                              <span className="text-emerald-700 font-semibold">
+                                · {job.matchingSkills.length} comp. CV
+                              </span>
+                            )}
                             {job.lienAnnonce ? (
                               <a
                                 href={sanitizeExternalUrl(job.lienAnnonce)}
@@ -1569,31 +1655,70 @@ export function JobSearchView({
                       </div>
                     </div>
 
-                    {/* Status + Next Step Alarm + 5-Step Jalons Bar */}
-                    <div className="mt-3 pt-2.5 border-t border-slate-200 grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-                      <div className="md:col-span-5 space-y-1">
-                        <div
-                          className={`text-xs font-extrabold flex items-center gap-1 ${phase.toneClass}`}
-                        >
-                          {phase.isSent ? (
-                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                          ) : (
-                            <Clock className="w-3.5 h-3.5 shrink-0" />
-                          )}
-                          <span>{phase.label}</span>
-                          {job.dateEnvoi && (
-                            <span className="font-normal text-slate-500">
-                              ({formatShortDate(job.dateEnvoi)})
-                            </span>
-                          )}
+                    {/* Footer Row 1: Phase + Standby Checkbox/Date + Next Step Alarm (No Overlap) */}
+                    <div className="mt-3 pt-2.5 border-t border-slate-200 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-3 min-w-0">
+                          <div
+                            className={`text-xs font-extrabold inline-flex items-center gap-1 ${phase.toneClass}`}
+                          >
+                            {phase.isSent ? (
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                            ) : isStandby ? (
+                              <PauseCircle className="w-3.5 h-3.5 shrink-0" />
+                            ) : (
+                              <Clock className="w-3.5 h-3.5 shrink-0" />
+                            )}
+                            <span>{phase.label}</span>
+                            {job.dateEnvoi && (
+                              <span className="font-normal text-slate-500">
+                                ({formatShortDate(job.dateEnvoi)})
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Case Standby directe avec date de rappel */}
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-1.5 text-[11px]"
+                          >
+                            <label className="inline-flex items-center gap-1 font-bold text-violet-800 cursor-pointer select-none">
+                              <input
+                                type="checkbox"
+                                checked={isStandby}
+                                onChange={() => handleToggleStandbyJob(job)}
+                                className="w-3.5 h-3.5 rounded border-violet-300 text-violet-700 focus:ring-violet-500 cursor-pointer"
+                              />
+                              Standby
+                            </label>
+                            {isStandby && (
+                              <input
+                                type="date"
+                                value={standbyReminder}
+                                onChange={(e) =>
+                                  updateJob(job.id, {
+                                    statut: 'Standby',
+                                    dateRappelStandby: e.target.value,
+                                    prochaineEtapeDate: e.target.value,
+                                    prochaineEtapeLabel: `Rappel Standby ${job.entreprise}`,
+                                  })
+                                }
+                                title="Date de rappel Standby (synchronisée Calendrier)"
+                                className="px-1.5 py-0.5 text-[11px] font-mono border border-violet-300 rounded bg-white text-violet-950"
+                              />
+                            )}
+                          </div>
                         </div>
+
                         {nextStep && (
                           <div
-                            className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2 py-0.5 rounded-md ${
+                            className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-md max-w-full ${
                               nextStep.level === 'urgent'
-                                ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                                ? 'bg-amber-100 text-amber-950 border border-amber-300'
                                 : nextStep.level === 'soon'
-                                ? 'bg-sky-100 text-sky-900 border border-sky-300'
+                                ? 'bg-sky-100 text-sky-950 border border-sky-300'
+                                : nextStep.kind === 'standby'
+                                ? 'bg-violet-100 text-violet-950 border border-violet-300'
                                 : nextStep.level === 'planned'
                                 ? 'bg-slate-100 text-slate-800 border border-slate-300'
                                 : 'text-slate-500'
@@ -1607,11 +1732,12 @@ export function JobSearchView({
                         )}
                       </div>
 
-                      <div className="md:col-span-7 grid grid-cols-5 gap-1.5">
+                      {/* Footer Row 2: Full-Width 5-Step Jalons Bar (Paru -> Envoi -> Relance -> Entretien -> Merci) */}
+                      <div className="grid grid-cols-5 gap-2 pt-1.5 border-t border-slate-100">
                         {milestones.map((m) => {
                           const filled = Boolean(m.date);
                           return (
-                            <div key={m.key} className="text-left">
+                            <div key={m.key} className="text-left min-w-0">
                               <div
                                 className={`h-1.5 rounded-full mb-1 ${
                                   filled
@@ -1634,7 +1760,7 @@ export function JobSearchView({
                               >
                                 {m.key}
                               </div>
-                              <div className="text-[10px] font-mono tabular-nums text-slate-600">
+                              <div className="text-[10px] font-mono tabular-nums text-slate-700 truncate">
                                 {filled
                                   ? `${formatShortDate(m.date)}${m.auto ? '*' : ''}`
                                   : m.missing
@@ -1652,7 +1778,7 @@ export function JobSearchView({
 
               {rankedJobs.length === 0 && (
                 <div className="py-10 text-center text-xs text-slate-600 bg-white rounded-xl border border-slate-200">
-                  Aucune offre ne correspond aux filtres actuels. Décochez « Masquer écartées / plus tard » ou passez sur « Toutes actives ».
+                  Aucune offre ne correspond aux filtres actuels. Décochez « Masquer écartées / standby » ou passez sur « Actives ».
                 </div>
               )}
             </div>
@@ -1693,64 +1819,127 @@ export function JobSearchView({
                   </div>
                 </div>
 
-                {/* Clear Triage & Quick Action Strip */}
-                <div className="flex flex-wrap items-center gap-2">
-                  <select
-                    value={selectedJob.statut}
-                    onChange={(e) => {
-                      const nextStatus = e.target.value as JobApplicationStatus;
-                      if (nextStatus === 'Envoyée' && !selectedJob.dateEnvoi) {
-                        const rel = addDaysIso(todayIso, 7);
-                        updateJob(selectedJob.id, {
-                          statut: nextStatus,
-                          dateEnvoi: todayIso,
-                          dateRelance: selectedJob.dateRelance || rel,
-                          prochaineEtapeDate: selectedJob.dateRelance || rel,
-                          prochaineEtapeLabel: `Relancer ${selectedJob.entreprise}`,
-                        });
-                      } else {
-                        updateJob(selectedJob.id, { statut: nextStatus });
-                      }
-                    }}
-                    className={`text-xs font-bold border rounded-lg px-2.5 py-1.5 ${getStatusTextClass(
-                      selectedJob.statut
-                    )}`}
-                  >
-                    {JOB_STATUS_OPTIONS.map((st) => (
-                      <option key={st} value={st}>
-                        {st}
-                      </option>
-                    ))}
-                  </select>
+                {/* Clear Triage & Quick Action Strip + Standby Reminder */}
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={selectedJob.statut}
+                      onChange={(e) => {
+                        const nextStatus = e.target.value as JobApplicationStatus;
+                        if (nextStatus === 'Envoyée' && !selectedJob.dateEnvoi) {
+                          const rel = addDaysIso(todayIso, 7);
+                          updateJob(selectedJob.id, {
+                            statut: nextStatus,
+                            dateEnvoi: todayIso,
+                            dateRelance: selectedJob.dateRelance || rel,
+                            prochaineEtapeDate: selectedJob.dateRelance || rel,
+                            prochaineEtapeLabel: `Relancer ${selectedJob.entreprise}`,
+                          });
+                        } else if (isJobStandbyStatus(nextStatus)) {
+                          const rDate =
+                            selectedJob.dateRappelStandby || addDaysIso(todayIso, 7);
+                          updateJob(selectedJob.id, {
+                            statut: nextStatus,
+                            dateRappelStandby: rDate,
+                            prochaineEtapeDate: rDate,
+                            prochaineEtapeLabel: `Rappel Standby ${selectedJob.entreprise}`,
+                          });
+                        } else {
+                          updateJob(selectedJob.id, { statut: nextStatus });
+                        }
+                      }}
+                      className={`text-xs font-bold border rounded-lg px-2.5 py-1.5 ${getStatusTextClass(
+                        selectedJob.statut
+                      )}`}
+                    >
+                      {JOB_STATUS_OPTIONS.map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
+                    </select>
 
-                  <button
-                    type="button"
-                    onClick={() => handleMarkSentToday(selectedJob)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white rounded-lg cursor-pointer whitespace-nowrap"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    Postulé ajd (+J+7)
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => handleMarkSentToday(selectedJob)}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white rounded-lg cursor-pointer whitespace-nowrap"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      Postulé ajd (+J+7)
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateJob(selectedJob.id, { statut: 'En pause / Plus tard' })
-                    }
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold border border-slate-300 hover:bg-slate-100 text-slate-700 rounded-lg cursor-pointer whitespace-nowrap"
-                  >
-                    <PauseCircle className="w-3.5 h-3.5" />
-                    Plus tard
-                  </button>
+                    <label
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold border rounded-lg cursor-pointer whitespace-nowrap select-none ${
+                        isJobStandbyStatus(selectedJob.statut)
+                          ? 'bg-violet-700 text-white border-violet-700'
+                          : 'border-slate-300 hover:bg-violet-50 text-slate-700'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isJobStandbyStatus(selectedJob.statut)}
+                        onChange={() => handleToggleStandbyJob(selectedJob)}
+                        className="w-3.5 h-3.5 rounded border-slate-300 text-violet-700 focus:ring-violet-500 cursor-pointer"
+                      />
+                      <span>Standby (temporiser)</span>
+                    </label>
 
-                  <button
-                    type="button"
-                    onClick={() => updateJob(selectedJob.id, { statut: 'Pas intéressé' })}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold border border-slate-300 hover:bg-slate-100 text-slate-700 rounded-lg cursor-pointer whitespace-nowrap"
-                  >
-                    <XCircle className="w-3.5 h-3.5" />
-                    Pas intéressé
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => updateJob(selectedJob.id, { statut: 'Pas intéressé' })}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold border border-slate-300 hover:bg-slate-100 text-slate-700 rounded-lg cursor-pointer whitespace-nowrap"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      Pas intéressé
+                    </button>
+                  </div>
+
+                  {/* Case Standby : saisie rapide de la date de rappel */}
+                  {isJobStandbyStatus(selectedJob.statut) && (
+                    <div className="rounded-lg bg-violet-50 border border-violet-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2">
+                        <PauseCircle className="w-4 h-4 text-violet-700 shrink-0" />
+                        <span className="font-bold text-violet-950">Rappel Standby :</span>
+                        <input
+                          type="date"
+                          value={
+                            selectedJob.dateRappelStandby ||
+                            selectedJob.prochaineEtapeDate ||
+                            ''
+                          }
+                          onChange={(e) =>
+                            updateJob(selectedJob.id, {
+                              statut: 'Standby',
+                              dateRappelStandby: e.target.value,
+                              prochaineEtapeDate: e.target.value,
+                              prochaineEtapeLabel: `Rappel Standby ${selectedJob.entreprise}`,
+                            })
+                          }
+                          className="px-2 py-1 font-mono text-xs border border-violet-300 rounded bg-white text-violet-950"
+                        />
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleToggleStandbyJob(selectedJob, addDaysIso(todayIso, 7))
+                          }
+                          className="px-2 py-1 text-[11px] font-bold bg-white border border-violet-300 hover:bg-violet-100 text-violet-900 rounded cursor-pointer"
+                        >
+                          +7j
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleToggleStandbyJob(selectedJob, addDaysIso(todayIso, 14))
+                          }
+                          className="px-2 py-1 text-[11px] font-bold bg-white border border-violet-300 hover:bg-violet-100 text-violet-900 rounded cursor-pointer"
+                        >
+                          +14j
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Prochaine étape & Alarme (synchro Calendrier) */}
@@ -1764,6 +1953,8 @@ export function JobSearchView({
                           ? 'bg-amber-50 border-amber-300 text-amber-950'
                           : step.level === 'soon'
                           ? 'bg-sky-50 border-sky-300 text-sky-950'
+                          : step.kind === 'standby'
+                          ? 'bg-violet-50 border-violet-200 text-violet-950'
                           : 'bg-slate-50 border-slate-200 text-slate-800'
                       }`}
                     >
@@ -2097,71 +2288,48 @@ export function JobSearchView({
                   </h4>
 
                   <div className="space-y-2 text-xs">
-                    {/* 0. Premier jalon : Parution & Ajout */}
-                    <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-extrabold text-slate-800">
-                          0. Parution & Ajout (1er jalon)
-                        </span>
-                        {!selectedJob.dateParution && !selectedJob.dateAjout && (
+                    {/* 0. Premier jalon : Paru (date de parution de l'annonce) */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 py-1 bg-slate-50 border border-slate-200 rounded-lg px-2.5">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-slate-800">0. Paru (annonce)</span>
+                        {!selectedJob.dateParution && (
                           <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">
                             À renseigner
                           </span>
                         )}
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="text-[11px] font-semibold text-slate-600">
-                            Parution :
-                          </span>
-                          <div className="flex items-center gap-1">
-                            <input
-                              type="date"
-                              value={selectedJob.dateParution || ''}
-                              onChange={(e) =>
-                                updateJob(selectedJob.id, {
-                                  dateParution: e.target.value,
-                                })
-                              }
-                              className="px-1.5 py-1 font-mono text-[11px] border border-slate-300 rounded bg-white"
-                            />
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateJob(selectedJob.id, { dateParution: todayIso })
-                              }
-                              className="px-1.5 py-1 text-[10px] font-bold bg-white border border-slate-300 hover:bg-sky-50 text-slate-700 rounded cursor-pointer"
-                            >
-                              Ajd
-                            </button>
-                          </div>
-                        </div>
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="text-[11px] font-semibold text-slate-600">
-                            Ajout :
-                          </span>
-                          <div className="flex items-center gap-1">
-                            <input
-                              type="date"
-                              value={selectedJob.dateAjout || ''}
-                              onChange={(e) =>
-                                updateJob(selectedJob.id, {
-                                  dateAjout: e.target.value,
-                                })
-                              }
-                              className="px-1.5 py-1 font-mono text-[11px] border border-slate-300 rounded bg-white"
-                            />
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateJob(selectedJob.id, { dateAjout: todayIso })
-                              }
-                              className="px-1.5 py-1 text-[10px] font-bold bg-white border border-slate-300 hover:bg-sky-50 text-slate-700 rounded cursor-pointer"
-                            >
-                              Ajd
-                            </button>
-                          </div>
-                        </div>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="date"
+                          value={selectedJob.dateParution || ''}
+                          onChange={(e) =>
+                            updateJob(selectedJob.id, {
+                              dateParution: e.target.value,
+                            })
+                          }
+                          className="px-2 py-1 font-mono border border-slate-300 rounded-md bg-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateJob(selectedJob.id, { dateParution: todayIso })
+                          }
+                          className="px-2 py-1 text-[11px] font-bold bg-white border border-slate-300 hover:bg-sky-100 text-slate-700 rounded cursor-pointer"
+                        >
+                          Ajd
+                        </button>
+                        {selectedJob.dateParution && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateJob(selectedJob.id, { dateParution: '' })
+                            }
+                            title="Effacer la date de parution"
+                            className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -2642,6 +2810,7 @@ export function JobSearchView({
                   <th className="py-2.5 px-2.5 min-w-[210px]">Poste & Lien annonce</th>
                   <th className="py-2.5 px-2.5">Contrat / Salaire</th>
                   <th className="py-2.5 px-2.5">Contact</th>
+                  <th className="py-2.5 px-2.5">Paru</th>
                   <th className="py-2.5 px-2.5">Date envoi</th>
                   <th className="py-2.5 px-2.5">Date relance</th>
                   <th className="py-2.5 px-2.5">Date entretien</th>
@@ -2654,7 +2823,7 @@ export function JobSearchView({
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {excelJobs.map((job) => {
-                  const isIgnored = isJobSnoozedOrIgnoredStatus(job.statut);
+                  const isIgnored = isJobIgnoredStatus(job.statut);
                   return (
                     <tr
                       key={job.id}
@@ -2791,11 +2960,41 @@ export function JobSearchView({
                         <div className="flex items-center gap-1">
                           <input
                             type="date"
+                            value={job.dateParution || ''}
+                            onChange={(e) =>
+                              updateJob(job.id, { dateParution: e.target.value })
+                            }
+                            className="px-1.5 py-1 text-xs font-mono border border-slate-200 rounded bg-white"
+                          />
+                          {job.dateParution && (
+                            <button
+                              type="button"
+                              onClick={() => updateJob(job.id, { dateParution: '' })}
+                              title="Effacer date paru"
+                              className="p-0.5 text-slate-400 hover:text-red-600 cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-2 px-2.5">
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="date"
                             value={job.dateEnvoi}
                             onChange={(e) => {
                               const val = e.target.value;
+                              const autoRel = val
+                                ? job.dateRelance || addDaysIso(val, 7)
+                                : job.dateRelance;
                               updateJob(job.id, {
                                 dateEnvoi: val,
+                                dateRelance: autoRel,
+                                prochaineEtapeDate: val ? autoRel : job.prochaineEtapeDate,
+                                prochaineEtapeLabel: val
+                                  ? `Relancer ${job.entreprise}`
+                                  : job.prochaineEtapeLabel,
                                 statut:
                                   val && job.statut === 'À postuler'
                                     ? 'Envoyée'

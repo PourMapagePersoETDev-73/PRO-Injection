@@ -7,6 +7,7 @@ import type {
 export const JOB_STATUS_OPTIONS: JobApplicationStatus[] = [
   'À analyser',
   'À postuler',
+  'Standby',
   'Envoyée',
   'À relancer',
   'Entretien',
@@ -22,8 +23,16 @@ export function isJobClosedStatus(status: JobApplicationStatus): boolean {
   return status === 'NÉGATIF' || status === 'Poste pourvu' || status === 'Hors sujet';
 }
 
+export function isJobStandbyStatus(status: JobApplicationStatus): boolean {
+  return status === 'Standby' || status === 'En pause / Plus tard';
+}
+
+export function isJobIgnoredStatus(status: JobApplicationStatus): boolean {
+  return status === 'Pas intéressé';
+}
+
 export function isJobSnoozedOrIgnoredStatus(status: JobApplicationStatus): boolean {
-  return status === 'En pause / Plus tard' || status === 'Pas intéressé';
+  return status === 'Standby' || status === 'En pause / Plus tard' || status === 'Pas intéressé';
 }
 
 export function isJobSentOrInProgressStatus(status: JobApplicationStatus): boolean {
@@ -42,7 +51,7 @@ export interface JobFollowUpAlert {
 }
 
 export interface EffectiveNextStep {
-  kind: 'interview' | 'relance' | 'apply' | 'custom';
+  kind: 'interview' | 'relance' | 'standby' | 'apply' | 'custom';
   date: string;
   label: string;
   detail: string;
@@ -52,18 +61,19 @@ export interface EffectiveNextStep {
 }
 
 export function addDaysIso(isoDate: string, days: number): string {
-  const dt = new Date(`${isoDate}T00:00:00`);
-  if (Number.isNaN(dt.getTime())) return isoDate;
-  dt.setDate(dt.getDate() + days);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  if (!m) return isoDate;
+  const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + days));
   return dt.toISOString().slice(0, 10);
 }
 
 export function diffDaysIso(fromIso: string, toIso: string): number | null {
-  if (!fromIso || !toIso) return null;
-  const a = new Date(`${fromIso}T00:00:00`);
-  const b = new Date(`${toIso}T00:00:00`);
-  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return null;
-  return Math.round((b.getTime() - a.getTime()) / (1000 * 60 * 60 * 24));
+  const a = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fromIso);
+  const b = /^(\d{4})-(\d{2})-(\d{2})$/.exec(toIso);
+  if (!a || !b) return null;
+  const msA = Date.UTC(Number(a[1]), Number(a[2]) - 1, Number(a[3]));
+  const msB = Date.UTC(Number(b[1]), Number(b[2]) - 1, Number(b[3]));
+  return Math.round((msB - msA) / 86400000);
 }
 
 export function formatFrDate(iso?: string): string {
@@ -76,8 +86,51 @@ export function getEffectiveNextStep(
   job: JobApplicationRecord,
   todayIso: string
 ): EffectiveNextStep | null {
-  if (isJobClosedStatus(job.statut) || isJobSnoozedOrIgnoredStatus(job.statut)) {
+  if (isJobClosedStatus(job.statut) || isJobIgnoredStatus(job.statut)) {
     return null;
+  }
+
+  // 0. Standby / Temporisée -> surface reminder date if provided
+  if (isJobStandbyStatus(job.statut)) {
+    const reminderDate = job.dateRappelStandby || job.prochaineEtapeDate || '';
+    if (!reminderDate) {
+      return {
+        kind: 'standby',
+        date: '',
+        label: `Standby ${job.entreprise}`,
+        detail: 'En attente · date de rappel à définir',
+        isSuggestedDate: false,
+        daysDiff: null,
+        level: 'none',
+      };
+    }
+    const days = diffDaysIso(todayIso, reminderDate);
+    let detail = `Rappel le ${formatFrDate(reminderDate)}`;
+    let level: EffectiveNextStep['level'] = 'planned';
+    if (days !== null) {
+      if (days < 0) {
+        detail = `Rappel dépassé de ${Math.abs(days)} j (${formatFrDate(reminderDate)})`;
+        level = 'urgent';
+      } else if (days === 0) {
+        detail = `Rappel Standby AUJOURD’HUI (${formatFrDate(reminderDate)})`;
+        level = 'urgent';
+      } else if (days <= 3) {
+        detail = `Rappel le ${formatFrDate(reminderDate)} (dans ${days} j)`;
+        level = 'soon';
+      } else {
+        detail = `Rappel le ${formatFrDate(reminderDate)} (dans ${days} j)`;
+        level = 'planned';
+      }
+    }
+    return {
+      kind: 'standby',
+      date: reminderDate,
+      label: `Rappel Standby ${job.entreprise}`,
+      detail,
+      isSuggestedDate: false,
+      daysDiff: days,
+      level,
+    };
   }
 
   // 1. Interview upcoming or today
@@ -189,8 +242,13 @@ export function getJobFollowUpAlert(
 ): JobFollowUpAlert {
   const step = getEffectiveNextStep(job, todayIso);
   if (!step || step.level === 'none' || step.level === 'planned') {
-    // Also surface explicit dateRelance within 5 days or overdue
-    if (step && step.kind === 'relance' && step.date && step.daysDiff !== null && step.daysDiff <= 4) {
+    if (
+      step &&
+      (step.kind === 'relance' || step.kind === 'standby') &&
+      step.date &&
+      step.daysDiff !== null &&
+      step.daysDiff <= 4
+    ) {
       return {
         level: step.daysDiff <= 0 ? 'urgent' : 'soon',
         label: `${step.label} · ${step.detail}`,
