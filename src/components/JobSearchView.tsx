@@ -1186,13 +1186,23 @@ export function JobSearchView({
           </button>
 
           {/* 2. Prochaines étapes, Relances & Standby */}
-          <div className="sm:col-span-2 bg-amber-50 text-amber-950 border-2 border-amber-300 rounded-xl px-3.5 py-2.5">
+          <div className="sm:col-span-2 bg-sky-50/70 text-slate-950 border-2 border-sky-200 rounded-xl px-3.5 py-2.5">
             <div className="flex items-center justify-between gap-2 mb-1.5">
-              <span className="text-[11px] font-extrabold text-amber-950 tracking-wide flex items-center gap-1.5">
-                <Bell className="w-3.5 h-3.5 text-amber-700" />
+              <span className="text-[11px] font-extrabold text-sky-950 tracking-wide flex items-center gap-1.5">
+                <Bell
+                  className={`w-3.5 h-3.5 ${
+                    stats.alerts.length > 0 ? 'text-amber-600' : 'text-sky-700'
+                  }`}
+                />
                 2. Prochaines étapes & Relances (J+7 auto)
               </span>
-              <span className="text-[11px] font-mono font-bold text-amber-950 bg-amber-200/80 px-2 py-0.5 rounded tabular-nums">
+              <span
+                className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded tabular-nums ${
+                  stats.alerts.length > 0
+                    ? 'text-amber-950 bg-amber-100 border border-amber-300'
+                    : 'text-sky-900 bg-sky-100 border border-sky-200'
+                }`}
+              >
                 {stats.alerts.length} alarme{stats.alerts.length > 1 ? 's' : ''} · {stats.interviews} entretien(s)
               </span>
             </div>
@@ -1225,7 +1235,7 @@ export function JobSearchView({
                 ))}
               </div>
             ) : (
-              <p className="text-[11px] font-medium text-amber-900/80">
+              <p className="text-[11px] font-medium text-slate-600">
                 Aucune relance ou échéance planifiée pour le moment.
               </p>
             )}
@@ -1251,11 +1261,7 @@ export function JobSearchView({
               </div>
             </button>
             <div className="flex items-center justify-between gap-2 mt-1 text-[11px]">
-              <span
-                className={`truncate font-semibold ${
-                  stats.missingParuCount > 0 ? 'text-amber-700' : 'text-slate-600'
-                }`}
-              >
+              <span className="truncate font-semibold text-slate-600">
                 {stats.missingParuCount > 0
                   ? `${stats.missingParuCount} sans date publiée`
                   : 'Dates publiées à jour'}
@@ -1403,7 +1409,7 @@ export function JobSearchView({
                 {stats.missingParuCount > 0 && (
                   <>
                     <span>·</span>
-                    <span className="text-amber-700 font-bold">
+                    <span className="text-slate-600 font-semibold">
                       {stats.missingParuCount} sans publiée
                     </span>
                   </>
@@ -1533,24 +1539,30 @@ export function JobSearchView({
                 const merciDone =
                   Boolean(job.dateRemerciement) && job.dateRemerciement <= todayIso;
 
+                const relanceIsUrgent =
+                  !relanceDone &&
+                  Boolean(effectiveRelance) &&
+                  nextStep?.kind === 'relance' &&
+                  nextStep?.level === 'urgent';
+
                 const milestones: Array<{
                   key: string;
                   date: string;
-                  state: 'done' | 'pending' | 'empty';
+                  state: 'done' | 'planned' | 'alert' | 'empty';
                   auto: boolean;
                   missing: boolean;
                 }> = [
                   {
                     key: 'Publiée',
                     date: paruDate,
-                    state: paruDone ? 'done' : 'pending',
+                    state: paruDone ? 'done' : 'empty',
                     auto: false,
                     missing: !paruDate,
                   },
                   {
                     key: 'Envoi',
                     date: job.dateEnvoi,
-                    state: envoiDone ? 'done' : job.dateEnvoi ? 'pending' : 'empty',
+                    state: envoiDone ? 'done' : job.dateEnvoi ? 'planned' : 'empty',
                     auto: false,
                     missing: false,
                   },
@@ -1561,7 +1573,9 @@ export function JobSearchView({
                       ? 'empty'
                       : relanceDone
                       ? 'done'
-                      : 'pending',
+                      : relanceIsUrgent
+                      ? 'alert'
+                      : 'planned',
                     auto: !job.dateRelance && Boolean(job.dateEnvoi),
                     missing: false,
                   },
@@ -1572,7 +1586,7 @@ export function JobSearchView({
                       ? 'empty'
                       : entretienDone
                       ? 'done'
-                      : 'pending',
+                      : 'planned',
                     auto: false,
                     missing: false,
                   },
@@ -1583,21 +1597,23 @@ export function JobSearchView({
                       ? 'empty'
                       : merciDone
                       ? 'done'
-                      : 'pending',
+                      : 'planned',
                     auto: false,
                     missing: false,
                   },
                 ];
 
                 const accentLeftBorder = isSelected
-                  ? 'border-l-sky-600'
+                  ? 'border-l-sky-700'
+                  : nextStep?.level === 'urgent'
+                  ? 'border-l-amber-500'
                   : isStandby
                   ? 'border-l-violet-600'
-                  : nextStep?.level === 'urgent' || nextStep?.level === 'soon'
-                  ? 'border-l-amber-500'
-                  : job.scoreSur10 >= 8.5
+                  : job.statut === 'Entretien' ||
+                    job.statut === 'Offre reçue' ||
+                    job.scoreSur10 >= 8.5
                   ? 'border-l-emerald-600'
-                  : job.scoreSur10 >= 7
+                  : phase.isSent || job.scoreSur10 >= 7
                   ? 'border-l-sky-500'
                   : 'border-l-slate-400';
 
@@ -1607,13 +1623,13 @@ export function JobSearchView({
                     onClick={() => selectJob(job.id)}
                     className={`rounded-xl border border-l-[6px] ${accentLeftBorder} p-3.5 transition-all cursor-pointer ${
                       isSelected
-                        ? 'bg-sky-50/90 border-sky-500 ring-2 ring-sky-200 shadow-md'
+                        ? 'bg-sky-50 border-sky-500 ring-2 ring-sky-200 shadow-md'
                         : isStandby
-                        ? 'bg-violet-50/60 border-violet-300 shadow-sm hover:border-violet-400'
+                        ? 'bg-violet-50/70 border-violet-300 shadow-sm hover:border-violet-400'
                         : isIgnored
-                        ? 'bg-slate-100 border-slate-300 opacity-70 hover:opacity-100'
+                        ? 'bg-slate-200/70 border-slate-300 opacity-70 hover:opacity-100'
                         : idx % 2 === 1
-                        ? 'bg-slate-50 border-slate-300 shadow-sm hover:border-slate-400'
+                        ? 'bg-slate-100 border-slate-300 shadow-sm hover:border-slate-400'
                         : 'bg-white border-slate-300 shadow-sm hover:border-slate-400'
                     }`}
                   >
@@ -1661,7 +1677,7 @@ export function JobSearchView({
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
                             <span
                               className={`font-mono ${
-                                paruDate ? 'text-slate-700 font-semibold' : 'font-bold text-amber-700'
+                                paruDate ? 'text-slate-700 font-semibold' : 'font-medium text-slate-500'
                               }`}
                             >
                               {paruDate
@@ -1699,7 +1715,7 @@ export function JobSearchView({
                               : job.scoreSur10 >= 7
                               ? 'text-sky-700'
                               : job.scoreSur10 >= 5
-                              ? 'text-amber-700'
+                              ? 'text-indigo-700'
                               : 'text-slate-500'
                           }`}
                         >
@@ -1714,7 +1730,7 @@ export function JobSearchView({
                                 : job.scoreSur10 >= 7
                                 ? 'bg-sky-600'
                                 : job.scoreSur10 >= 5
-                                ? 'bg-amber-500'
+                                ? 'bg-indigo-500'
                                 : 'bg-slate-400'
                             }`}
                             style={{ width: `${Math.min(100, job.scoreSur10 * 10)}%` }}
@@ -1782,14 +1798,14 @@ export function JobSearchView({
                           <div
                             className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-md max-w-full ${
                               nextStep.level === 'urgent'
-                                ? 'bg-amber-200 text-amber-950 border border-amber-400'
-                                : nextStep.level === 'soon' || nextStep.kind === 'relance'
-                                ? 'bg-amber-100 text-amber-950 border border-amber-300'
+                                ? 'bg-amber-100 text-amber-950 border border-amber-400'
                                 : nextStep.kind === 'standby'
                                 ? 'bg-violet-100 text-violet-950 border border-violet-300'
-                                : nextStep.level === 'planned'
-                                ? 'bg-amber-50 text-amber-900 border border-amber-200'
-                                : 'text-slate-500'
+                                : nextStep.level === 'soon' ||
+                                  nextStep.kind === 'relance' ||
+                                  nextStep.level === 'planned'
+                                ? 'bg-sky-100 text-sky-950 border border-sky-300'
+                                : 'bg-slate-100 text-slate-600 border border-slate-200'
                             }`}
                           >
                             <Bell className="w-3 h-3 shrink-0" />
@@ -1801,7 +1817,7 @@ export function JobSearchView({
                       </div>
 
                       {/* Footer Row 2: Full-Width 5-Step Jalons Bar (Publiée -> Envoi -> Relance -> Entretien -> Merci) */}
-                      <div className="grid grid-cols-5 gap-2 pt-1.5 border-t border-slate-100">
+                      <div className="grid grid-cols-5 gap-2 pt-1.5 border-t border-slate-200/80">
                         {milestones.map((m) => {
                           const filled = Boolean(m.date);
                           return (
@@ -1810,8 +1826,12 @@ export function JobSearchView({
                                 className={`h-1.5 rounded-full mb-1 ${
                                   m.state === 'done'
                                     ? 'bg-emerald-600'
-                                    : m.state === 'pending'
+                                    : m.state === 'alert'
                                     ? 'bg-amber-500'
+                                    : m.state === 'planned'
+                                    ? 'bg-sky-500'
+                                    : m.missing
+                                    ? 'bg-slate-300'
                                     : 'bg-slate-200'
                                 }`}
                               />
@@ -1819,8 +1839,12 @@ export function JobSearchView({
                                 className={`text-[10px] leading-tight truncate ${
                                   m.state === 'done'
                                     ? 'font-bold text-emerald-800'
-                                    : m.state === 'pending'
-                                    ? 'font-bold text-amber-700'
+                                    : m.state === 'alert'
+                                    ? 'font-bold text-amber-800'
+                                    : m.state === 'planned'
+                                    ? 'font-bold text-sky-800'
+                                    : m.missing
+                                    ? 'font-semibold text-slate-600'
                                     : 'text-slate-400'
                                 }`}
                               >
@@ -1828,10 +1852,14 @@ export function JobSearchView({
                               </div>
                               <div
                                 className={`text-[10px] font-mono tabular-nums truncate ${
-                                  m.state === 'pending'
-                                    ? 'font-bold text-amber-800'
+                                  m.state === 'alert'
+                                    ? 'font-bold text-amber-900'
+                                    : m.state === 'planned'
+                                    ? 'font-bold text-sky-900'
                                     : m.state === 'done'
                                     ? 'font-semibold text-slate-800'
+                                    : m.missing
+                                    ? 'text-slate-500'
                                     : 'text-slate-400'
                                 }`}
                               >
@@ -2023,10 +2051,12 @@ export function JobSearchView({
                   return (
                     <div
                       className={`rounded-xl border p-3 flex flex-wrap items-center justify-between gap-2 text-xs ${
-                        step.level === 'urgent' || step.level === 'soon' || step.kind === 'relance'
+                        step.level === 'urgent'
                           ? 'bg-amber-50 border-amber-300 text-amber-950'
                           : step.kind === 'standby'
                           ? 'bg-violet-50 border-violet-200 text-violet-950'
+                          : step.level === 'soon' || step.kind === 'relance'
+                          ? 'bg-sky-50 border-sky-300 text-sky-950'
                           : 'bg-slate-50 border-slate-200 text-slate-800'
                       }`}
                     >
@@ -2059,7 +2089,11 @@ export function JobSearchView({
                           <button
                             type="button"
                             onClick={() => handleMarkFollowedUpToday(selectedJob)}
-                            className="px-2.5 py-1 text-[11px] font-bold bg-amber-600 hover:bg-amber-500 text-white rounded-md cursor-pointer"
+                            className={`px-2.5 py-1 text-[11px] font-bold text-white rounded-md cursor-pointer ${
+                              step.level === 'urgent'
+                                ? 'bg-amber-600 hover:bg-amber-500'
+                                : 'bg-sky-700 hover:bg-sky-600'
+                            }`}
                           >
                             Relancée Auj.
                           </button>
@@ -2365,7 +2399,7 @@ export function JobSearchView({
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-slate-800">0. Publiée (annonce)</span>
                         {!selectedJob.dateParution && (
-                          <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">
+                          <span className="text-[10px] font-bold text-slate-600 bg-slate-200/80 px-1.5 py-0.5 rounded">
                             À renseigner
                           </span>
                         )}
