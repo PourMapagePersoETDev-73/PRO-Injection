@@ -29,6 +29,9 @@ import {
 } from '../data/calendarGardenData';
 import {
   addDaysIso,
+  clampToRelanceWorkday,
+  computeAutoRelanceDate,
+  getRelanceTimeSlot,
   isJobClosedStatus,
   isJobIgnoredStatus,
   isJobStandbyStatus,
@@ -246,20 +249,24 @@ export function UnifiedCalendarView({
           description: `Statut : ${j.statut}`,
         });
       }
-      const effectiveRelanceDate =
-        j.dateRelance ||
-        (j.dateEnvoi && !j.dateEntretien ? addDaysIso(j.dateEnvoi, 7) : '');
+      const effectiveRelanceDate = j.dateRelance
+        ? clampToRelanceWorkday(j.dateRelance)
+        : j.dateEnvoi && !j.dateEntretien
+        ? computeAutoRelanceDate(j.dateEnvoi, 7)
+        : '';
       if (effectiveRelanceDate) {
+        const slot = getRelanceTimeSlot(effectiveRelanceDate);
         merged.push({
           id: `job-rel-${j.id}`,
-          title: `Relance candidature · ${j.entreprise}${!j.dateRelance ? ' (J+7 auto)' : ''}`,
+          title: `Relance candidature · ${j.entreprise}${!j.dateRelance ? ' (J+7 ouvré)' : ''}`,
           date: effectiveRelanceDate,
+          time: slot.time,
           category: 'emploi',
           done: false,
           linkedJobId: j.id,
           isSystemSynced: true,
           priority: 'high',
-          description: `${j.poste} · Score ${j.scoreSur10}/10${j.dateEnvoi ? ` · Envoyée le ${j.dateEnvoi}` : ''}`,
+          description: `${slot.shortDay}${slot.slotLabel ? ` ${slot.slotLabel}` : ''} · ${j.poste} · Score ${j.scoreSur10}/10${j.dateEnvoi ? ` · Envoyée le ${j.dateEnvoi}` : ''}`,
         });
       }
       if (j.dateEntretien) {

@@ -67,6 +67,99 @@ export function addDaysIso(isoDate: string, days: number): string {
   return dt.toISOString().slice(0, 10);
 }
 
+export function getIsoWeekday(isoDate: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  if (!m) return null;
+  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).getUTCDay();
+}
+
+/**
+ * Fenêtre autorisée pour les relances / rappels : du lundi après-midi au vendredi matin.
+ * Samedi (6) -> Lundi (+2j), Dimanche (0) -> Lundi (+1j).
+ */
+export function clampToRelanceWorkday(isoDate: string): string {
+  const wd = getIsoWeekday(isoDate);
+  if (wd === 6) return addDaysIso(isoDate, 2);
+  if (wd === 0) return addDaysIso(isoDate, 1);
+  return isoDate;
+}
+
+export function computeAutoRelanceDate(baseIso: string, daysOffset = 7): string {
+  if (!baseIso) return '';
+  return clampToRelanceWorkday(addDaysIso(baseIso, daysOffset));
+}
+
+export function getRelanceTimeSlot(isoDate: string): {
+  shortDay: string;
+  slotLabel: string;
+  time: string;
+  isWeekend: boolean;
+} {
+  const wd = getIsoWeekday(isoDate);
+  switch (wd) {
+    case 1:
+      return { shortDay: 'Lun.', slotLabel: 'apr.-midi', time: '14:00', isWeekend: false };
+    case 2:
+      return { shortDay: 'Mar.', slotLabel: '', time: '10:00', isWeekend: false };
+    case 3:
+      return { shortDay: 'Mer.', slotLabel: '', time: '10:00', isWeekend: false };
+    case 4:
+      return { shortDay: 'Jeu.', slotLabel: '', time: '10:00', isWeekend: false };
+    case 5:
+      return { shortDay: 'Ven.', slotLabel: 'matin', time: '09:30', isWeekend: false };
+    case 6:
+      return { shortDay: 'Sam.', slotLabel: 'décalé lun.', time: '14:00', isWeekend: true };
+    case 0:
+      return { shortDay: 'Dim.', slotLabel: 'décalé lun.', time: '14:00', isWeekend: true };
+    default:
+      return { shortDay: '', slotLabel: '', time: '10:00', isWeekend: false };
+  }
+}
+
+export function formatRelanceWindowDate(isoDate: string): string {
+  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return isoDate || '';
+  const [, m, d] = isoDate.split('-');
+  const slot = getRelanceTimeSlot(isoDate);
+  return `${slot.shortDay} ${d}/${m}${slot.slotLabel ? ` ${slot.slotLabel}` : ''}`.trim();
+}
+
+export function normalizeJobRelanceDates(
+  jobs: JobApplicationRecord[]
+): JobApplicationRecord[] {
+  return jobs.map((job) => {
+    let next = job;
+    if (job.dateRelance && !job.dateEntretien) {
+      const wd = getIsoWeekday(job.dateRelance);
+      if (wd === 0 || wd === 6) {
+        const clamped = clampToRelanceWorkday(job.dateRelance);
+        const updateNextStep =
+          job.prochaineEtapeDate === job.dateRelance ||
+          /relancer/i.test(job.prochaineEtapeLabel || '');
+        next = {
+          ...next,
+          dateRelance: clamped,
+          prochaineEtapeDate: updateNextStep ? clamped : next.prochaineEtapeDate,
+        };
+      }
+    }
+    if (next.dateRappelStandby) {
+      const wd = getIsoWeekday(next.dateRappelStandby);
+      if (wd === 0 || wd === 6) {
+        const clamped = clampToRelanceWorkday(next.dateRappelStandby);
+        next = {
+          ...next,
+          dateRappelStandby: clamped,
+          prochaineEtapeDate:
+            next.prochaineEtapeDate === job.dateRappelStandby
+              ? clamped
+              : next.prochaineEtapeDate,
+        };
+      }
+    }
+    return next;
+  });
+}
+
 export function diffDaysIso(fromIso: string, toIso: string): number | null {
   const a = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fromIso);
   const b = /^(\d{4})-(\d{2})-(\d{2})$/.exec(toIso);
@@ -92,7 +185,8 @@ export function getEffectiveNextStep(
 
   // 0. Standby / Temporisée -> surface reminder date if provided
   if (isJobStandbyStatus(job.statut)) {
-    const reminderDate = job.dateRappelStandby || job.prochaineEtapeDate || '';
+    const rawReminder = job.dateRappelStandby || job.prochaineEtapeDate || '';
+    const reminderDate = rawReminder ? clampToRelanceWorkday(rawReminder) : '';
     if (!reminderDate) {
       return {
         kind: 'standby',
@@ -105,20 +199,21 @@ export function getEffectiveNextStep(
       };
     }
     const days = diffDaysIso(todayIso, reminderDate);
-    let detail = `Rappel le ${formatFrDate(reminderDate)}`;
+    const windowDate = formatRelanceWindowDate(reminderDate);
+    let detail = `Rappel ${windowDate}`;
     let level: EffectiveNextStep['level'] = 'planned';
     if (days !== null) {
       if (days < 0) {
-        detail = `Rappel dépassé de ${Math.abs(days)} j (${formatFrDate(reminderDate)})`;
+        detail = `Rappel dépassé de ${Math.abs(days)} j (${windowDate})`;
         level = 'urgent';
       } else if (days === 0) {
-        detail = `Rappel Standby AUJOURD’HUI (${formatFrDate(reminderDate)})`;
+        detail = `Rappel Standby AUJOURD’HUI (${windowDate})`;
         level = 'urgent';
       } else if (days <= 3) {
-        detail = `Rappel le ${formatFrDate(reminderDate)} (dans ${days} j)`;
+        detail = `Rappel ${windowDate} (dans ${days} j)`;
         level = 'soon';
       } else {
-        detail = `Rappel le ${formatFrDate(reminderDate)} (dans ${days} j)`;
+        detail = `Rappel ${windowDate} (dans ${days} j)`;
         level = 'planned';
       }
     }
@@ -150,32 +245,34 @@ export function getEffectiveNextStep(
     };
   }
 
-  // 2. Sent application -> Relance target (explicit or auto J+7 from dateEnvoi)
+  // 2. Sent application -> Relance target (explicit or auto J+7 ouvré, lun. apr.-midi → ven. matin)
   const isSent =
     job.statut === 'Envoyée' ||
     job.statut === 'À relancer' ||
     Boolean(job.dateEnvoi);
   if (isSent) {
     const explicitRelance = job.dateRelance;
-    const targetRelance =
-      explicitRelance || (job.dateEnvoi ? addDaysIso(job.dateEnvoi, 7) : '');
+    const rawTarget =
+      explicitRelance || (job.dateEnvoi ? computeAutoRelanceDate(job.dateEnvoi, 7) : '');
+    const targetRelance = rawTarget ? clampToRelanceWorkday(rawTarget) : '';
     if (targetRelance) {
       const days = diffDaysIso(todayIso, targetRelance);
       const isSuggested = !explicitRelance;
-      let detail = `Le ${formatFrDate(targetRelance)}`;
+      const windowDate = formatRelanceWindowDate(targetRelance);
+      let detail = windowDate;
       let level: EffectiveNextStep['level'] = 'planned';
       if (days !== null) {
         if (days < 0) {
-          detail = `En retard de ${Math.abs(days)} j (${formatFrDate(targetRelance)})`;
+          detail = `En retard de ${Math.abs(days)} j (${windowDate})`;
           level = 'urgent';
         } else if (days === 0) {
-          detail = `À relancer AUJOURD’HUI (${formatFrDate(targetRelance)})`;
+          detail = `À relancer AUJOURD’HUI (${windowDate})`;
           level = 'urgent';
         } else if (days <= 3) {
-          detail = `Le ${formatFrDate(targetRelance)} (dans ${days} j${isSuggested ? ' · J+7 auto' : ''})`;
+          detail = `${windowDate} (dans ${days} j${isSuggested ? ' · J+7 ouvré' : ''})`;
           level = 'soon';
         } else {
-          detail = `Prévue le ${formatFrDate(targetRelance)} (dans ${days} j${isSuggested ? ' · J+7 auto' : ''})`;
+          detail = `Prévue ${windowDate} (dans ${days} j${isSuggested ? ' · J+7 ouvré' : ''})`;
           level = 'planned';
         }
       }

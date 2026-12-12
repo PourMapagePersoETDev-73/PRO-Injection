@@ -33,11 +33,15 @@ import {
 import { ENGINEERING_SITUATIONS } from '../data/cvProfileData';
 import {
   addDaysIso,
+  clampToRelanceWorkday,
+  computeAutoRelanceDate,
   exportJobsToCsv,
   formatFrDate,
   getCompanyWatchStatus,
   getEffectiveNextStep,
+  getIsoWeekday,
   getJobFollowUpAlert,
+  getRelanceTimeSlot,
   isJobClosedStatus,
   isJobIgnoredStatus,
   isJobSentOrInProgressStatus,
@@ -478,7 +482,11 @@ export function JobSearchView({
       const restoredStatus: JobApplicationStatus = job.dateEnvoi ? 'Envoyée' : 'À postuler';
       updateJob(job.id, { statut: restoredStatus });
     } else {
-      const targetDate = reminderDate ?? (job.dateRappelStandby || addDaysIso(todayIso, 7));
+      const targetDate = reminderDate
+        ? clampToRelanceWorkday(reminderDate)
+        : job.dateRappelStandby
+        ? clampToRelanceWorkday(job.dateRappelStandby)
+        : computeAutoRelanceDate(todayIso, 7);
       updateJob(job.id, {
         statut: 'Standby',
         dateRappelStandby: targetDate,
@@ -497,12 +505,13 @@ export function JobSearchView({
   };
 
   const handleMarkSentToday = (job: JobApplicationRecord) => {
-    const relance = addDaysIso(todayIso, 7);
+    const relance = computeAutoRelanceDate(todayIso, 7);
+    const existingRelance = job.dateRelance ? clampToRelanceWorkday(job.dateRelance) : '';
     updateJob(job.id, {
       statut: 'Envoyée',
       dateEnvoi: todayIso,
-      dateRelance: job.dateRelance || relance,
-      prochaineEtapeDate: job.dateRelance || relance,
+      dateRelance: existingRelance || relance,
+      prochaineEtapeDate: existingRelance || relance,
       prochaineEtapeLabel: `Relancer ${job.entreprise}`,
     });
   };
@@ -525,7 +534,7 @@ export function JobSearchView({
   };
 
   const handleMarkFollowedUpToday = (job: JobApplicationRecord) => {
-    const nextCheck = addDaysIso(todayIso, 7);
+    const nextCheck = computeAutoRelanceDate(todayIso, 7);
     updateJob(job.id, {
       statut: 'Envoyée',
       dateRelance: todayIso,
@@ -846,7 +855,7 @@ export function JobSearchView({
         dateRelance: '',
         dateEntretien: '',
         dateRemerciement: '',
-        prochaineEtapeDate: autoPlanRelance ? addDaysIso(todayIso, 2) : '',
+        prochaineEtapeDate: autoPlanRelance ? computeAutoRelanceDate(todayIso, 2) : '',
         prochaineEtapeLabel: autoPlanRelance
           ? `Préparer & envoyer candidature ${a.entreprise || ''}`.trim()
           : '',
@@ -889,7 +898,7 @@ export function JobSearchView({
     const nextOrder =
       jobs.reduce((m, j) => (j.excelOrder > m ? j.excelOrder : m), 0) + 1;
     const newId = `job-man-${Date.now()}`;
-    const relance = mDateEnvoi ? addDaysIso(mDateEnvoi, 7) : '';
+    const relance = mDateEnvoi ? computeAutoRelanceDate(mDateEnvoi, 7) : '';
 
     const created: JobApplicationRecord = {
       id: newId,
@@ -1194,7 +1203,7 @@ export function JobSearchView({
                     stats.alerts.length > 0 ? 'text-amber-600' : 'text-sky-700'
                   }`}
                 />
-                2. Prochaines étapes & Relances (J+7 auto)
+                2. Prochaines étapes & Relances (lun. apr.-midi → ven. matin)
               </span>
               <span
                 className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded tabular-nums ${
@@ -1519,9 +1528,11 @@ export function JobSearchView({
                 const isStandby = isJobStandbyStatus(job.statut);
                 const paruDate = job.dateParution || '';
                 const standbyReminder = job.dateRappelStandby || job.prochaineEtapeDate || '';
-                const effectiveRelance =
-                  job.dateRelance ||
-                  (job.dateEnvoi ? addDaysIso(job.dateEnvoi, 7) : '');
+                const effectiveRelance = job.dateRelance
+                  ? clampToRelanceWorkday(job.dateRelance)
+                  : job.dateEnvoi
+                  ? computeAutoRelanceDate(job.dateEnvoi, 7)
+                  : '';
 
                 const relancePendingPlanned =
                   Boolean(effectiveRelance) &&
@@ -1864,7 +1875,11 @@ export function JobSearchView({
                                 }`}
                               >
                                 {filled
-                                  ? `${formatShortDate(m.date)}${m.auto ? '*' : ''}`
+                                  ? `${
+                                      m.key === 'Relance'
+                                        ? `${getRelanceTimeSlot(m.date).shortDay} ${formatShortDate(m.date)}`
+                                        : formatShortDate(m.date)
+                                    }${m.auto ? '*' : ''}`
                                   : m.missing
                                   ? 'Manque'
                                   : '—'}
@@ -1929,17 +1944,21 @@ export function JobSearchView({
                       onChange={(e) => {
                         const nextStatus = e.target.value as JobApplicationStatus;
                         if (nextStatus === 'Envoyée' && !selectedJob.dateEnvoi) {
-                          const rel = addDaysIso(todayIso, 7);
+                          const rel = computeAutoRelanceDate(todayIso, 7);
+                          const existingRel = selectedJob.dateRelance
+                            ? clampToRelanceWorkday(selectedJob.dateRelance)
+                            : '';
                           updateJob(selectedJob.id, {
                             statut: nextStatus,
                             dateEnvoi: todayIso,
-                            dateRelance: selectedJob.dateRelance || rel,
-                            prochaineEtapeDate: selectedJob.dateRelance || rel,
+                            dateRelance: existingRel || rel,
+                            prochaineEtapeDate: existingRel || rel,
                             prochaineEtapeLabel: `Relancer ${selectedJob.entreprise}`,
                           });
                         } else if (isJobStandbyStatus(nextStatus)) {
-                          const rDate =
-                            selectedJob.dateRappelStandby || addDaysIso(todayIso, 7);
+                          const rDate = selectedJob.dateRappelStandby
+                            ? clampToRelanceWorkday(selectedJob.dateRappelStandby)
+                            : computeAutoRelanceDate(todayIso, 7);
                           updateJob(selectedJob.id, {
                             statut: nextStatus,
                             dateRappelStandby: rDate,
@@ -2009,14 +2028,21 @@ export function JobSearchView({
                             selectedJob.prochaineEtapeDate ||
                             ''
                           }
-                          onChange={(e) =>
+                          onChange={(e) => {
+                            const rawVal = e.target.value;
+                            const val = rawVal ? clampToRelanceWorkday(rawVal) : '';
+                            if (rawVal && val !== rawVal) {
+                              setSavedNotice(
+                                'Rappel week-end décalé au lundi après-midi (créneau ouvré lun. apr.-midi → ven. matin).'
+                              );
+                            }
                             updateJob(selectedJob.id, {
                               statut: 'Standby',
-                              dateRappelStandby: e.target.value,
-                              prochaineEtapeDate: e.target.value,
+                              dateRappelStandby: val,
+                              prochaineEtapeDate: val,
                               prochaineEtapeLabel: `Rappel Standby ${selectedJob.entreprise}`,
-                            })
-                          }
+                            });
+                          }}
                           className="px-2 py-1 font-mono text-xs border border-violet-300 rounded bg-white text-violet-950"
                         />
                       </div>
@@ -2024,7 +2050,10 @@ export function JobSearchView({
                         <button
                           type="button"
                           onClick={() =>
-                            handleToggleStandbyJob(selectedJob, addDaysIso(todayIso, 7))
+                            handleToggleStandbyJob(
+                              selectedJob,
+                              computeAutoRelanceDate(todayIso, 7)
+                            )
                           }
                           className="px-2 py-1 text-[11px] font-bold bg-white border border-violet-300 hover:bg-violet-100 text-violet-900 rounded cursor-pointer"
                         >
@@ -2033,7 +2062,10 @@ export function JobSearchView({
                         <button
                           type="button"
                           onClick={() =>
-                            handleToggleStandbyJob(selectedJob, addDaysIso(todayIso, 14))
+                            handleToggleStandbyJob(
+                              selectedJob,
+                              computeAutoRelanceDate(todayIso, 14)
+                            )
                           }
                           className="px-2 py-1 text-[11px] font-bold bg-white border border-violet-300 hover:bg-violet-100 text-violet-900 rounded cursor-pointer"
                         >
@@ -2451,7 +2483,9 @@ export function JobSearchView({
                           onChange={(e) => {
                             const val = e.target.value;
                             const autoRelance = val
-                              ? selectedJob.dateRelance || addDaysIso(val, 7)
+                              ? selectedJob.dateRelance
+                                ? clampToRelanceWorkday(selectedJob.dateRelance)
+                                : computeAutoRelanceDate(val, 7)
                               : selectedJob.dateRelance;
                             const wasPreSend = /préparer\s*&\s*envoyer/i.test(
                               selectedJob.prochaineEtapeLabel || ''
@@ -2499,15 +2533,29 @@ export function JobSearchView({
 
                     {/* 2. Relance */}
                     <div className="flex flex-wrap items-center justify-between gap-2 py-1 border-t border-slate-100">
-                      <span className="font-bold text-slate-700 w-28 shrink-0">
-                        2. Relance
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-slate-700 shrink-0">
+                          2. Relance
+                        </span>
+                        {selectedJob.dateRelance && (
+                          <span className="text-[10px] font-semibold text-sky-800 bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded">
+                            {`${getRelanceTimeSlot(selectedJob.dateRelance).shortDay} ${getRelanceTimeSlot(selectedJob.dateRelance).slotLabel}`.trim()}
+                          </span>
+                        )}
+                      </div>
                       <div className="flex items-center gap-1.5 flex-1 justify-end">
                         <input
                           type="date"
                           value={selectedJob.dateRelance}
                           onChange={(e) => {
-                            const val = e.target.value;
+                            const rawVal = e.target.value;
+                            const wd = rawVal ? getIsoWeekday(rawVal) : null;
+                            const val = rawVal ? clampToRelanceWorkday(rawVal) : '';
+                            if (rawVal && (wd === 0 || wd === 6)) {
+                              setSavedNotice(
+                                'Week-end décalé au lundi après-midi (relances uniquement du lundi après-midi au vendredi matin).'
+                              );
+                            }
                             updateJob(selectedJob.id, {
                               dateRelance: val,
                               prochaineEtapeDate: val || selectedJob.prochaineEtapeDate,
@@ -2521,7 +2569,7 @@ export function JobSearchView({
                         <button
                           type="button"
                           onClick={() => {
-                            const target = addDaysIso(
+                            const target = computeAutoRelanceDate(
                               selectedJob.dateEnvoi || todayIso,
                               7
                             );
@@ -2531,9 +2579,10 @@ export function JobSearchView({
                               prochaineEtapeLabel: `Relancer ${selectedJob.entreprise}`,
                             });
                           }}
+                          title="Calculer +7j ouvrés (lundi après-midi → vendredi matin)"
                           className="px-2 py-1 text-[11px] font-bold bg-slate-100 hover:bg-sky-100 text-slate-700 rounded cursor-pointer"
                         >
-                          +7j
+                          +7j ouvré
                         </button>
                         {selectedJob.dateRelance && (
                           <button
@@ -3092,7 +3141,9 @@ export function JobSearchView({
                             onChange={(e) => {
                               const val = e.target.value;
                               const autoRel = val
-                                ? job.dateRelance || addDaysIso(val, 7)
+                                ? job.dateRelance
+                                  ? clampToRelanceWorkday(job.dateRelance)
+                                  : computeAutoRelanceDate(val, 7)
                                 : job.dateRelance;
                               updateJob(job.id, {
                                 dateEnvoi: val,
@@ -3128,9 +3179,16 @@ export function JobSearchView({
                           <input
                             type="date"
                             value={job.dateRelance}
-                            onChange={(e) =>
-                              updateJob(job.id, { dateRelance: e.target.value })
-                            }
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              const val = raw ? clampToRelanceWorkday(raw) : '';
+                              if (raw && val !== raw) {
+                                setSavedNotice(
+                                  'Week-end décalé au lundi après-midi (fenêtre lun. apr.-midi → ven. matin).'
+                                );
+                              }
+                              updateJob(job.id, { dateRelance: val });
+                            }}
                             className="px-1.5 py-1 text-xs font-mono border border-slate-200 rounded bg-white"
                           />
                           {job.dateRelance && (

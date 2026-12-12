@@ -54,7 +54,11 @@ import {
   DEFAULT_PLANNER_TASKS,
   DEFAULT_STUDIES,
 } from './data/defaultWorkspace';
-import { INITIAL_JOB_OFFERS, INITIAL_TARGET_COMPANIES } from './data/jobSearchData';
+import {
+  INITIAL_JOB_OFFERS,
+  INITIAL_TARGET_COMPANIES,
+  normalizeJobRelanceDates,
+} from './data/jobSearchData';
 import type {
   BuiltinRouteId,
   CalendarEventItem,
@@ -194,7 +198,7 @@ export default function App() {
     loadStored(STORAGE_KEYS.industry40, DEFAULT_INDUSTRY40_STATE)
   );
   const [jobOffers, setJobOffers] = useState<JobApplicationRecord[]>(() =>
-    loadStored(STORAGE_KEYS.jobs, INITIAL_JOB_OFFERS)
+    normalizeJobRelanceDates(loadStored(STORAGE_KEYS.jobs, INITIAL_JOB_OFFERS))
   );
   const [targetCompanies, setTargetCompanies] = useState<TargetCompanyWatch[]>(() =>
     loadStored(STORAGE_KEYS.targetCompanies, INITIAL_TARGET_COMPANIES)
